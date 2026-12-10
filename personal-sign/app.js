@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const screens=[...document.querySelectorAll(".screen")];
 const S={
   file:null,format:null,bytes:null,pdf:null,page:1,count:1,place:null,tap:null,final:null,base:null,
-  signature:null,wordType:null,wordScale:1,pageDims:{}
+  signature:null,wordType:null,wordScale:1,pageDims:{},psig:null,sourceFormat:null
 };
 let savedTextRange=null,hyphenationOn=false;
 
@@ -25,7 +25,7 @@ function cloneStrokes(src){return src.map(st=>st.map(p=>({...p})))}
 
 async function wipeSession(){
   try{if(S.pdf)await S.pdf.destroy()}catch(_){}
-  Object.assign(S,{file:null,format:null,bytes:null,pdf:null,page:1,count:1,place:null,tap:null,final:null,base:null,signature:null,wordType:null,wordScale:1,pageDims:{}});
+  Object.assign(S,{file:null,format:null,bytes:null,pdf:null,page:1,count:1,place:null,tap:null,final:null,base:null,signature:null,wordType:null,wordScale:1,pageDims:{},psig:null,sourceFormat:null});
   savedTextRange=null;hyphenationOn=false;try{$("docEditor").classList.remove("hyphenate");$("hyphenToggle").classList.remove("active");$("hyphenToggle").textContent="Переносы: выкл"}catch(_){}
   strokes=[];curStroke=null;penDown=false;move=null;
   $("sig").hidden=true;$("sigimg").removeAttribute("src");
@@ -210,7 +210,7 @@ async function wordEditorToPdf(){
 async function openPdf(bytes,file,format){
   const pdf=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
   try{if(S.pdf)await S.pdf.destroy()}catch(_){}
-  Object.assign(S,{file,format,bytes,pdf,page:1,count:pdf.numPages,place:null,tap:null,final:null,base:null,signature:null,wordType:null,wordScale:1,pageDims:{}});
+  Object.assign(S,{file,format,bytes,pdf,page:1,count:pdf.numPages,place:null,tap:null,final:null,base:null,signature:null,wordType:null,wordScale:1,pageDims:{},psig:null,sourceFormat:null});
   $("fname").textContent=file.name;$("sigWidth").value="2.6";$("sigBallpoint").checked=true;
   screen("sign");updateStep();await render();
 }
@@ -420,7 +420,7 @@ async function finalize(){
     const originalName=S.file.name,doc=await PDFLib.PDFDocument.load(S.bytes.slice()),page=doc.getPages()[S.place.page-1];
     const image=await doc.embedPng(S.signature.url),size=page.getSize(),w=S.place.w*size.width,h=S.place.h*size.height;
     page.drawImage(image,{x:S.place.x*size.width,y:size.height-S.place.y*size.height-h,width:w,height:h});
-    S.final=new Uint8Array(await doc.save());S.base=base(originalName)+"_signed";
+    S.final=new Uint8Array(await doc.save());S.base=base(originalName)+"_signed";S.psig=null;S.sourceFormat=S.format;$("vaultSaveStatus").textContent="Дополнительные действия — по желанию.";
     try{if(S.pdf)await S.pdf.destroy()}catch(_){}
     S.pdf=null;S.bytes=null;S.file=null;S.format=null;S.place=null;S.tap=null;S.signature=null;
     strokes=[];curStroke=null;penDown=false;$("sig").hidden=true;$("sigimg").removeAttribute("src");
@@ -464,6 +464,78 @@ window.addEventListener("resize",()=>{
   if($("editDoc").classList.contains("on"))fitWordEditor();
   if(S.pdf&&$("sign").classList.contains("on"))render().catch(()=>{});
 });
+
+function hex(a){return [...a].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function sha(b){return new Uint8Array(await crypto.subtle.digest("SHA-256",b instanceof Uint8Array?b:new Uint8Array(b)))}
+function b64u(a){let s="";a.forEach(x=>s+=String.fromCharCode(x));return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function unb64(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s=s.padEnd(Math.ceil(s.length/4)*4,"=");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+function db(){return new Promise((ok,no)=>{const r=indexedDB.open("personal-sign",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("keys"))d.createObjectStore("keys");if(!d.objectStoreNames.contains("vault"))d.createObjectStore("vault",{keyPath:"id"})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function key(){const d=await db();const old=await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});if(old)return old;const p=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const jwk=await crypto.subtle.exportKey("jwk",p.publicKey);const rec={privateKey:p.privateKey,publicKeyJwk:jwk};await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(rec,"k");r.onsuccess=ok;r.onerror=()=>no(r.error)});return rec}
+async function mkpsig(bytes,sourceFormat){const h=hex(await sha(bytes)),k=await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.6.0"}}
+let vaultSessionKey=null,vaultLockTimer=null;
+async function keyGet(name){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get(name);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function keyPut(name,value){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(value,name);r.onsuccess=()=>ok();r.onerror=()=>no(r.error)})}
+async function keyDelete(name){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").delete(name);r.onsuccess=()=>ok();r.onerror=()=>no(r.error)})}
+async function deriveVaultKey(secret,salt,iterations){const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),"PBKDF2",false,["deriveKey"]);return await crypto.subtle.deriveKey({name:"PBKDF2",salt:new Uint8Array(salt),iterations,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+function lockVault(){vaultSessionKey=null;if(vaultLockTimer){clearTimeout(vaultLockTimer);vaultLockTimer=null}const list=$("vaultList");if(list){list.replaceChildren();if($("vault").classList.contains("on")&&$("vaultEmpty").hidden){$("vaultOpen").hidden=false;$("vaultStatus").textContent="Хранилище заблокировано."}}}
+function armVaultLock(){if(vaultLockTimer)clearTimeout(vaultLockTimer);if(vaultSessionKey)vaultLockTimer=setTimeout(lockVault,120000)}
+function touchVault(){if(vaultSessionKey)armVaultLock()}
+async function setupVaultProtection(){let p1=await requestVaultSecret("Создай пароль хранилища","Не менее 8 символов. Запомни его: восстановить пароль нельзя.");if(p1===null)return false;if(p1.length<8){alert("Нужно минимум 8 символов.");return false}let p2=await requestVaultSecret("Повтори пароль","Введи тот же пароль ещё раз.");if(p2===null)return false;if(p1!==p2){alert("PIN/пароли не совпадают.");return false}const salt=Array.from(crypto.getRandomValues(new Uint8Array(16))),iterations=350000,k=await deriveVaultKey(p1,salt,iterations),checkIv=crypto.getRandomValues(new Uint8Array(12)),checkCipher=await crypto.subtle.encrypt({name:"AES-GCM",iv:checkIv},k,new TextEncoder().encode("PERSONAL-SIGN-VAULT-1"));const cfg={version:1,salt,iterations,checkIv:Array.from(checkIv),checkCipher:Array.from(new Uint8Array(checkCipher))};const legacy=await keyGet("vault-aes"),recs=await vaultRecords(),migrated=[];if(legacy&&recs.length){try{for(const rec of recs){const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(rec.iv)},legacy,rec.cipher),iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,plain);migrated.push({...rec,iv:Array.from(iv),cipher})}}catch(e){alert("Не удалось перенести существующий Vault. Защита PIN не включена.");return false}}const d=await db();await new Promise((ok,no)=>{const tx=d.transaction(["keys","vault"],"readwrite");tx.objectStore("keys").put(cfg,"vault-pin-config");tx.objectStore("keys").delete("vault-aes");for(const rec of migrated)tx.objectStore("vault").put(rec);tx.oncomplete=ok;tx.onerror=()=>no(tx.error)});vaultSessionKey=k;armVaultLock();p1=p2="";return true}
+async function unlockVault(){if(vaultSessionKey){touchVault();return true}const cfg=await keyGet("vault-pin-config");if(!cfg)return await setupVaultProtection();for(let attempt=1;attempt<=3;attempt++){let secret=await requestVaultSecret("Открой хранилище","Введи свой пароль. Он не отправляется на сервер.");if(secret===null)return false;try{const k=await deriveVaultKey(secret,cfg.salt,cfg.iterations),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(cfg.checkIv)},k,new Uint8Array(cfg.checkCipher));secret="";if(new TextDecoder().decode(plain)==="PERSONAL-SIGN-VAULT-1"){vaultSessionKey=k;armVaultLock();return true}}catch(e){}if(attempt<3)await new Promise(r=>setTimeout(r,attempt*700));alert(attempt<3?"Неверный PIN/пароль.":"Vault остаётся заблокированным.")}return false}
+function bytesB64(a){let s="",step=32768;for(let i=0;i<a.length;i+=step)s+=String.fromCharCode(...a.subarray(i,Math.min(a.length,i+step)));return btoa(s)}
+function b64Bytes(s){const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+async function vaultSaveCurrent(){if(!S.final||!S.psig)return;if(!await unlockVault())throw Error("Vault заблокирован");const k=vaultSessionKey,iv=crypto.getRandomValues(new Uint8Array(12)),id=(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2)),payload=new TextEncoder().encode(JSON.stringify({name:S.base+".pdf",pdf:bytesB64(S.final),psig:S.psig})),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,payload),rec={id,createdAt:Date.now(),iv:Array.from(iv),cipher};const d=await db();await new Promise((ok,no)=>{const r=d.transaction("vault","readwrite").objectStore("vault").put(rec);r.onsuccess=ok;r.onerror=()=>no(r.error)});touchVault();return id}
+async function vaultRecords(){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("vault","readonly").objectStore("vault").getAll();r.onsuccess=()=>ok((r.result||[]).sort((a,b)=>b.createdAt-a.createdAt));r.onerror=()=>no(r.error)})}
+async function vaultDecode(rec){if(!vaultSessionKey)throw Error("Vault locked");const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(rec.iv)},vaultSessionKey,rec.cipher);touchVault();return JSON.parse(new TextDecoder().decode(plain))}
+async function vaultDelete(id){if(!await unlockVault())return;const d=await db();await new Promise((ok,no)=>{const r=d.transaction("vault","readwrite").objectStore("vault").delete(id);r.onsuccess=ok;r.onerror=()=>no(r.error)});touchVault()}
+async function vaultCount(){return (await vaultRecords()).length}
+
+
+function requestVaultSecret(title,help){
+ return new Promise(resolve=>{const d=$("vaultSecret"),f=$("vaultSecretForm"),input=$("vaultSecretInput");$("vaultSecretTitle").textContent=title;$("vaultSecretHelp").textContent=help;input.value="";
+ let finished=false;function finish(value){if(finished)return;finished=true;input.value="";f.onsubmit=null;$("vaultSecretCancel").onclick=null;d.oncancel=null;d.onclose=null;if(d.open)d.close();resolve(value)}
+ f.onsubmit=e=>{e.preventDefault();if(input.value.length>=8)finish(input.value)};
+ $("vaultSecretCancel").onclick=()=>finish(null);d.oncancel=e=>{e.preventDefault();finish(null)};d.onclose=()=>finish(null);d.showModal();input.focus();
+ });
+}
+async function ensurePsig(){if(!S.final)throw Error("Сначала подпиши документ.");if(!S.psig)S.psig=await mkpsig(S.final,S.sourceFormat||"PDF");return S.psig}
+async function openLocalVault(){
+ screen("vault");$("vaultList").replaceChildren();$("vaultStatus").textContent="Проверяем хранилище…";$("vaultOpen").hidden=true;$("vaultEmpty").hidden=true;
+ try{const n=await vaultCount();if(!$("vault").classList.contains("on"))return;$("vaultEmpty").hidden=n>0;$("vaultOpen").hidden=n===0;$("vaultStatus").textContent=n?"Документов: "+n+". Открой хранилище своим паролем.":""}catch(e){$("vaultStatus").textContent="Хранилище недоступно в этом браузере."}
+}
+async function renderLocalVault(){
+ const b=$("vaultOpen"),list=$("vaultList");b.disabled=true;list.replaceChildren();try{
+ if(!await unlockVault()){$("vaultStatus").textContent="Хранилище заблокировано.";return}
+ if(document.hidden||!$("vault").classList.contains("on")){lockVault();return}
+ const recs=await vaultRecords();$("vaultEmpty").hidden=recs.length>0;
+ for(const rec of recs){if(!vaultSessionKey||!$("vault").classList.contains("on"))break;let name="Зашифрованный документ";try{name=(await vaultDecode(rec)).name||name}catch(_){}
+ if(!vaultSessionKey||!$("vault").classList.contains("on"))break;
+ const item=document.createElement("article"),label=document.createElement("b"),actions=document.createElement("div");item.className="ps-vault-item";label.textContent=name;item.append(label,actions);
+ for(const type of ["PDF",".PSIG","Удалить"]){const btn=document.createElement("button");btn.type="button";btn.className="btn";btn.textContent=type;btn.onclick=async()=>{if(!vaultSessionKey)return;btn.disabled=true;try{if(type==="Удалить"){if(confirm("Удалить этот документ из хранилища?")){await vaultDelete(rec.id);await renderLocalVault()}}else{const payload=await vaultDecode(rec);if(!vaultSessionKey||!$("vault").classList.contains("on"))return;if(type==="PDF")dl(b64Bytes(payload.pdf),payload.name,"application/pdf");else dl(JSON.stringify(payload.psig,null,2),payload.name.replace(/\.pdf$/i,"")+".psig","application/json")}}catch(e){$("vaultStatus").textContent="Не удалось открыть документ."}finally{btn.disabled=false}};actions.append(btn)}
+ list.append(item)}
+ if(vaultSessionKey&&$("vault").classList.contains("on")){$("vaultStatus").textContent="Хранилище открыто. Автоблокировка через 2 минуты.";$("vaultOpen").hidden=true}
+ }catch(e){$("vaultStatus").textContent="Не удалось открыть хранилище: "+(e.message||"ошибка")}finally{b.disabled=false}
+}
+async function verifyPair(){
+ const f=$("vpdf").files[0],s=$("vpsig").files[0],out=$("vresult"),b=$("verifyRun");out.hidden=false;out.className="ps-result";if(!f||!s){out.textContent="Выбери оба файла.";return}if(s.size>65536||f.size>50*1024*1024){out.textContent="Файл слишком большой для проверки.";return}
+ b.disabled=true;$("verifyBack").disabled=true;out.textContent="Проверяем…";try{
+ const o=JSON.parse(await s.text());if(o.format!=="PERSONAL-SIGN-1"||o.algorithm!=="ECDSA-P256-SHA256"||typeof o.documentSha256!=="string"||!/^[a-f0-9]{64}$/.test(o.documentSha256)||typeof o.signatureBase64Url!=="string"||o.signatureBase64Url.length>128||o.publicKeyJwk?.kty!=="EC"||o.publicKeyJwk?.crv!=="P-256"||o.publicKeyJwk.d)throw Error("Неверный формат .PSIG.");
+ const h=hex(await sha(new Uint8Array(await f.arrayBuffer()))),pub=await crypto.subtle.importKey("jwk",o.publicKeyJwk,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+o.documentSha256),ok=await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},pub,unb64(o.signatureBase64Url),m);
+ out.className="ps-result "+(ok&&h===o.documentSha256?"ok":"err");out.textContent=!ok?"Файл проверки повреждён или подпись ключа не совпала.":h!==o.documentSha256?"PDF изменён или выбран другой документ.":"PDF совпадает с версией, зафиксированной этим ключом. Личность подписавшего не проверяется.";
+ }catch(e){out.className="ps-result err";out.textContent="Не удалось проверить: "+(e.message||"неверный файл")}finally{b.disabled=false;$("verifyBack").disabled=false}
+}
+$("openVault").onclick=openLocalVault;
+$("vaultOpen").onclick=renderLocalVault;$("vaultLock").onclick=lockVault;
+$("vaultBack").onclick=()=>{lockVault();screen("home")};
+$("openVerify").onclick=()=>{$("vpdf").value="";$("vpsig").value="";$("vresult").hidden=true;screen("verify")};
+$("verifyBack").onclick=()=>{$("vpdf").value="";$("vpsig").value="";$("vresult").hidden=true;screen("home")};
+$("verifyRun").onclick=verifyPair;
+$("openPrivacy").onclick=()=>screen("privacy");$("privacyBack").onclick=$("privacyReturn").onclick=()=>screen("home");
+function doneBusy(on){for(const id of ["getPsig","saveVault","doneHome","getPdf"])$(id).disabled=on}
+$("getPsig").onclick=async()=>{doneBusy(true);try{const p=await ensurePsig();dl(JSON.stringify(p,null,2),S.base+".psig","application/json")}catch(e){$("vaultSaveStatus").textContent=e.message||"Не удалось создать файл проверки."}finally{doneBusy(false)}};
+$("saveVault").onclick=async()=>{doneBusy(true);try{$("vaultSaveStatus").textContent="Готовим защищённое сохранение…";await ensurePsig();await vaultSaveCurrent();$("vaultSaveStatus").textContent="Документ сохранён в хранилище."}catch(e){$("vaultSaveStatus").textContent=e.message||"Не удалось сохранить документ."}finally{doneBusy(false);lockVault()}};
+document.addEventListener("visibilitychange",()=>{if(document.hidden)lockVault()});
+window.addEventListener("pagehide",lockVault);
 
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 })();

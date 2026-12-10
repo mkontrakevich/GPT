@@ -1,8 +1,9 @@
 {
   "schema": 1,
-  "commit": "fdc3a0f2d96ff53f08327f7ab10ef9bde6b557f9",
-  "version": "2.6.1",
+  "commit": "df452466dd33b3b065ed737a9641023e0db8bdff",
+  "version": "2.6.2",
   "previous": [
+    "fdc3a0f2d96ff53f08327f7ab10ef9bde6b557f9",
     "f7383782f629535ae9e8f36a2b254b9449b8c742",
     "52b1dadf1af09dce28b9b70ee912e523e8230a18"
   ]

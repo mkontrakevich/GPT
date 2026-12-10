@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -17,12 +17,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate JavaScript
+        run: |
+          node --check personal-sign/app.js
+          node --check personal-sign/sw.js
 
       - name: Build clean site package
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf package Personal-Sign-site-v2.5.1.zip
+          rm -rf package Personal-Sign-site-v2.6.0.zip
           mkdir -p package/vendor package/help
 
           cp personal-sign/index.html package/
@@ -48,7 +55,7 @@ jobs:
           python3 - <<'PY'
           import os, zipfile
           root="package"
-          out="Personal-Sign-site-v2.5.1.zip"
+          out="Personal-Sign-site-v2.6.0.zip"
           with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
               for base, _, files in os.walk(root):
                   for name in sorted(files):
@@ -57,15 +64,48 @@ jobs:
                       z.write(p,arc)
           PY
 
-          sha256sum Personal-Sign-site-v2.5.1.zip > Personal-Sign-site-v2.5.1.zip.sha256
-          unzip -t Personal-Sign-site-v2.5.1.zip
+          sha256sum Personal-Sign-site-v2.6.0.zip > Personal-Sign-site-v2.6.0.zip.sha256
+          unzip -t Personal-Sign-site-v2.6.0.zip
 
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
-          name: personal-sign-site-2.5.1
+          name: personal-sign-site-2.6.0
           path: |
-            Personal-Sign-site-v2.5.1.zip
-            Personal-Sign-site-v2.5.1.zip.sha256
+            Personal-Sign-site-v2.6.0.zip
+            Personal-Sign-site-v2.6.0.zip.sha256
           if-no-files-found: error
           compression-level: 0
+
+
+      - name: Publish latest successful Personal Sign release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_SHA="$GITHUB_SHA"
+          export RELEASE_SHA
+          git fetch origin main
+          # Never publish an older build over newer source changes.
+          if ! git diff --quiet "$RELEASE_SHA" origin/main -- personal-sign/ .github/workflows/package-personal-sign.yml; then
+            echo "Newer Personal Sign source exists; skipping stale release"
+            exit 0
+          fi
+          git checkout -B personal-sign-release origin/main
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          p=pathlib.Path("personal-sign-release.json")
+          old=json.loads(p.read_text()) if p.exists() else {}
+          sha=os.environ["RELEASE_SHA"]
+          text=pathlib.Path("personal-sign/index.html").read_text()
+          m=re.search(r'<title>Personal Sign ([^<]+)</title>',text)
+          if not m: raise SystemExit("Missing release version")
+          prev=[x for x in [old.get("commit"), *old.get("previous",[])] if isinstance(x,str) and re.fullmatch(r"[a-f0-9]{40}",x) and x!=sha]
+          p.write_text(json.dumps({"schema":1,"commit":sha,"version":m[1],"previous":list(dict.fromkeys(prev))[:4]},indent=2)+"\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add personal-sign-release.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish Personal Sign release $RELEASE_SHA"
+          git push origin HEAD:main

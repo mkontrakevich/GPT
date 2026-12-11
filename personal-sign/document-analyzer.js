@@ -1,6 +1,55 @@
 /* Personal Sign 2.8 — local semantic field candidate analyzer. No network or storage. */
 (function(root){
 "use strict";
+function structuredAnalyze(blocks, fallback) {
+  const base=fallback(blocks);
+  const fields=[], warnings=[];
+  const compact=s=>String(s??"").replace(/\s+/g," ").trim();
+  const anchors=(b,start,end)=>({blockId:b.id,page:b.page??null,start,end});
+  function add(role,type,module,label,parts,extra={}){
+    const first=parts[0], b=blocks.find(x=>x.id===first.blockId);
+    if(parts.some(a=>a.end<=a.start))return;
+    if(fields.some(f=>f.anchors.some(a=>parts.some(p=>p.blockId===a.blockId&&p.start<a.end&&a.start<p.end))))return;
+    fields.push({id:`${role}:${first.blockId}:${first.start}`,role,blockId:first.blockId,page:first.page,anchor:{start:first.start,end:first.end},anchors:parts,type,module,label,operation:"insert",confidence:"high",required:null,defaultValue:null,originalValue:"",source:"structure",...extra});
+  }
+  const lines=blocks.filter(b=>compact(b.text));
+  let parent=null;
+  for(let i=0;i<lines.length;i++){
+    const b=lines[i],t=b.text, next=lines[i+1], nextText=next&&next.page===b.page?compact(next.text):"";
+    const blank=/^\s*(_{2,})\s*$/u.exec(t);
+    if(blank&&/^\(\s*(?:фио(?: родителя)?|ф\.\s*и\.\s*о\.)\s*\)$/iu.test(nextText)){
+      const a=t.indexOf(blank[1]);add("parent-name","name","name-input","ФИО родителя",[anchors(b,a,a+blank[1].length)],{stylePolicy:"inherit",keepLine:true});
+      parent=fields.at(-1)?.id??null;
+    }else if(blank&&/^\(\s*(?:контактный\s+)?телефон\s*\)$/iu.test(nextText)){
+      const a=t.indexOf(blank[1]);add("contact-phone","phone","tel-input","Контактный телефон",[anchors(b,a,a+blank[1].length)],{stylePolicy:"inherit",keepLine:true});
+    }
+    const body=/(моему\s*\(\s*ей\s*\)\s*сыну\s*\(\s*дочери\s*\))(\s+)(_{2,})(\s+)(ученику\s*\(\s*це\s*\))(\s+)(_{2,})(\s*«\s*)(_{2,})(\s*»\s*класса)/iu.exec(t);
+    if(body){
+      let pos=body.index;const offsets={};for(let k=1;k<body.length;k++){offsets[k]=anchors(b,pos,pos+body[k].length);pos+=body[k].length;}
+      add("student-relation","choice","linked-choice","Сын или дочь",[offsets[1],offsets[5]],{operation:"choose",selectionAction:"linked-replace",options:["Сын","Дочь"],replacements:{"Сын":["моему сыну","ученику"],"Дочь":["моей дочери","ученице"]},stylePolicy:"inherit"});
+      add("student-name","name","name-input","ФИО ребёнка",[offsets[3]],{stylePolicy:"inherit",keepLine:true});
+      add("school-class","class","class-input","Класс",[offsets[7],offsets[9]],{stylePolicy:"inherit",keepLine:true});
+    }
+    const period=/(?:в\s+период|на\s+период)\s+(_{2,})/giu;
+    for(const m of t.matchAll(period)){
+      const start=m.index+m[0].lastIndexOf(m[1]);add("absence-period","period","date-range","Период отсутствия",[anchors(b,start,start+m[1].length)],{stylePolicy:"inherit",keepLine:true});
+    }
+    const date=/«\s*_{2,}\s*»\s+_{2,}\s+(?:20\d{0,2}_{1,}|_{2,})\s*(?:г\.?)/iu.exec(t);
+    if(date&&compact(t)===compact(date[0])){
+      add("document-date","date","date-picker","Дата заявления",[anchors(b,date.index,date.index+date[0].length)],{dateFormat:"ru-long-quoted",stylePolicy:"inherit"});
+    }
+    const signature=/^\s*(_{2,})\s*\/(_{2,})\/\s*$/u.exec(t);
+    if(signature&&fields.some(f=>f.role==="document-date"&&f.page===(b.page??null))){
+      const first=t.indexOf(signature[1]),second=t.indexOf(signature[2],first+signature[1].length);
+      add("signature","signature","signature-placement","Подпись",[anchors(b,first,first+signature[1].length)],{operation:"sign",stylePolicy:"inherit",keepLine:true});
+      add("signature-name","name","confirmed-name","Расшифровка подписи",[anchors(b,second,second+signature[2].length)],{dependsOn:parent,confirmationRequired:true,stylePolicy:"inherit",keepLine:true});
+    }
+  }
+  const unmatched=base.fields.filter(f=>!fields.some(g=>g.anchors.some(a=>a.blockId===f.blockId&&a.start<f.anchor.end&&f.anchor.start<a.end)));
+  const order=new Map(blocks.map((b,i)=>[b.id,i]));
+  const all=[...fields,...unmatched].sort((a,b)=>order.get(a.blockId)-order.get(b.blockId)||a.anchor.start-b.anchor.start);
+  return {...base,fields:all,warnings:[...base.warnings.filter(w=>w.code!=="NO_RECOGNIZED_FIELDS"||!all.length),...warnings]};
+}
 function createAnalyzer() {
   const modules=Object.freeze({text:"text-input",multiline:"multiline-input",name:"name-input",date:"date-picker",period:"date-range",number:"number-input",phone:"tel-input",email:"email-input",choice:"single-choice",multiChoice:"multi-choice",signature:"signature-placement",checkbox:"checkbox"});
   function classify(context) {
@@ -61,7 +110,7 @@ function createAnalyzer() {
     if(!fields.length)warnings.push({code:"NO_RECOGNIZED_FIELDS"});
     return {schemaVersion:1,fields,warnings};
   }
-  return Object.freeze({analyze,modules});
+  return Object.freeze({analyze:blocks=>structuredAnalyze(blocks,analyze),modules});
 }
 const api=createAnalyzer();
 if(typeof module==="object"&&module.exports)module.exports=api;else root.PersonalSignDocumentAnalyzer=api;

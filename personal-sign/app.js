@@ -200,7 +200,7 @@ document.querySelectorAll('.format-btn[data-insert]').forEach(btn=>{
 $("hyphenToggle").addEventListener("pointerdown",e=>{e.preventDefault();setHyphenation(!hyphenationOn)});
 $("hyphenToggle").addEventListener("click",e=>e.preventDefault());
 $("docEditor").addEventListener("keydown",e=>{
-  if(e.key==="Tab"){
+  if(e.key==="Tab"&&e.target.closest?.('[contenteditable="true"]')){
     e.preventDefault();
     rememberTextSelection();
     insertEditorContent("tab");
@@ -215,9 +215,10 @@ async function openEditableDocx(file){
     await docx.renderAsync(await file.arrayBuffer(),host,host,{className:"docx",inWrapper:true,breakPages:true,useBase64URL:true});
     const sections=[...host.querySelectorAll("section.docx")];
     if(!sections.length)throw Error("Не удалось отобразить документ Word.");
-    sections.forEach(s=>{s.contentEditable="true";s.spellcheck=false;s.lang="ru"}); $("docEditor").lang="ru"; setHyphenation(false);
+    sections.forEach(s=>{s.contentEditable="false";s.spellcheck=false;s.lang="ru"}); $("docEditor").lang="ru"; setHyphenation(false);
     S.file=file;S.format="docx";S.wordType="docx";$("editName").textContent=file.name;
     screen("editDoc");
+    PersonalSignWordFields.mount(host,editorNotice);
     requestAnimationFrame(fitWordEditor);
   }finally{prog(false)}
 }
@@ -229,10 +230,11 @@ async function openEditableDoc(file){
   try{
     const ab=await file.arrayBuffer(),rich=docToText.html(ab),plain=docToText(ab);
     if(!rich&&!plain)throw Error("Этот DOC не удалось прочитать.");
-    const d=document.createElement("div");d.className="legacy";d.contentEditable="true";d.spellcheck=false;
+    const d=document.createElement("div");d.className="legacy";d.contentEditable="false";d.spellcheck=false;
     d.innerHTML=(rich&&rich.body?rich.body:esc(plain||""));d.lang="ru";host.appendChild(d);$("docEditor").lang="ru";setHyphenation(false);
     S.file=file;S.format="doc";S.wordType="doc";$("editName").textContent=file.name;
     screen("editDoc");
+    PersonalSignWordFields.mount(host,editorNotice);
     requestAnimationFrame(fitWordEditor);
   }finally{prog(false)}
 }
@@ -241,6 +243,7 @@ async function wordEditorToPdf(){
   const host=$("docEditor");
   if(!S.file||!S.wordType)return;
   hideWordKeyboard(false);window.getSelection()?.removeAllRanges();savedTextRange=null;
+  host.classList.remove("ps-smart-active");
   prog(true,"Готовим PDF","Сохраняем ваши исправления");
   try{
     let bytes;
@@ -267,7 +270,7 @@ async function wordEditorToPdf(){
     const file=S.file,format=S.format;
     host.innerHTML="";
     await openPdf(bytes,file,format);
-  }finally{prog(false)}
+  }finally{if(host.childNodes.length)host.classList.add("ps-smart-active");prog(false)}
 }
 
 async function openPdf(bytes,file,format){
@@ -534,7 +537,7 @@ function b64u(a){let s="";a.forEach(x=>s+=String.fromCharCode(x));return btoa(s)
 function unb64(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s=s.padEnd(Math.ceil(s.length/4)*4,"=");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open("personal-sign",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("keys"))d.createObjectStore("keys");if(!d.objectStoreNames.contains("vault"))d.createObjectStore("vault",{keyPath:"id"})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function key(){const d=await db();const old=await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});if(old)return old;const p=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const jwk=await crypto.subtle.exportKey("jwk",p.publicKey);const rec={privateKey:p.privateKey,publicKeyJwk:jwk};await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(rec,"k");r.onsuccess=ok;r.onerror=()=>no(r.error)});return rec}
-async function mkpsig(bytes,sourceFormat){const h=hex(await sha(bytes)),k=await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.7.2"}}
+async function mkpsig(bytes,sourceFormat){const h=hex(await sha(bytes)),k=await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.8.0-dev"}}
 let vaultSessionKey=null,vaultLockTimer=null;
 async function keyGet(name){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get(name);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function keyPut(name,value){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(value,name);r.onsuccess=()=>ok();r.onerror=()=>no(r.error)})}

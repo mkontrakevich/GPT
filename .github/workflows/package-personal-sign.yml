@@ -24,6 +24,9 @@ jobs:
         run: |
           node --check personal-sign/app.js
           node --check personal-sign/sw.js
+          node --check personal-sign/document-analyzer.js
+          node --check personal-sign/word-fields.js
+          node personal-sign/tests/document-analyzer.test.cjs
 
       - name: Build clean site package
         shell: bash
@@ -34,6 +37,8 @@ jobs:
 
           cp personal-sign/index.html package/
           cp personal-sign/app.js package/
+          cp personal-sign/document-analyzer.js package/
+          cp personal-sign/word-fields.js package/
           cp personal-sign/sw.js package/
           cp personal-sign/manifest.webmanifest package/
           cp personal-sign/icon.svg package/

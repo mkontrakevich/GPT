@@ -14,7 +14,7 @@ let savedTextRange=null,hyphenationOn=false;
 let strokes=[],curStroke=null,penDown=false,move=null;
 
 function clamp(a,b,v){return Math.max(a,Math.min(b,v))}
-function screen(id){screens.forEach(x=>x.classList.toggle("on",x.id===id))}
+function screen(id){if(id!=="editDoc")hideWordKeyboard(false);screens.forEach(x=>x.classList.toggle("on",x.id===id));syncVisibleViewport();}
 function prog(on,title,detail){
   $("progress").classList.toggle("on",on);
   if(title)$("ptitle").textContent=title;
@@ -26,7 +26,7 @@ function cloneStrokes(src){return src.map(st=>st.map(p=>({...p})))}
 async function wipeSession(){
   try{if(S.pdf)await S.pdf.destroy()}catch(_){}
   Object.assign(S,{file:null,format:null,bytes:null,pdf:null,page:1,count:1,place:null,tap:null,final:null,base:null,signature:null,wordType:null,wordScale:1,pageDims:{},psig:null,sourceFormat:null});
-  savedTextRange=null;hyphenationOn=false;try{$("docEditor").classList.remove("hyphenate");$("hyphenToggle").classList.remove("active");$("hyphenToggle").textContent="Переносы: выкл"}catch(_){}
+  savedTextRange=null;hyphenationOn=false;try{$("editorStatus").hidden=true;$("docEditor").classList.remove("hyphenate");$("hyphenToggle").classList.remove("active");$("hyphenToggle").textContent="Переносы: выкл"}catch(_){}
   strokes=[];curStroke=null;penDown=false;move=null;
   $("sig").hidden=true;$("sigimg").removeAttribute("src");
   $("pdfc").width=1;$("pdfc").height=1;
@@ -85,12 +85,66 @@ function rememberTextSelection(){
   return true;
 }
 function restoreTextSelection(){
-  if(!savedTextRange)return false;
-  const sel=window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(savedTextRange);
-  return true;
+  const host=$("docEditor"),range=savedTextRange;
+  if(!range||!host.contains(range.startContainer)||!host.contains(range.endContainer))return false;
+  const root=(range.startContainer.nodeType===1?range.startContainer:range.startContainer.parentElement)?.closest('[contenteditable="true"]');
+  if(!root||!host.contains(root))return false;
+  try{root.focus({preventScroll:true});const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);return true}catch(_){return false}
 }
+function editorNotice(message){const el=$("editorStatus");el.textContent=message;el.hidden=!message}
+function hideWordKeyboard(announce=true){
+  const host=$("docEditor"),active=document.activeElement;
+  if(host&&active&&host.contains(active)){rememberTextSelection();active.blur()}
+  if(announce){try{navigator.virtualKeyboard?.hide()}catch(_){}editorNotice("Клавиатура скрыта. Коснитесь текста, чтобы продолжить.");}
+  requestAnimationFrame(syncVisibleViewport)
+}
+let viewportPeak=0,viewportWidth=0,viewportFrame=0,tgFullscreen=false,tgTop=0,tgBottom=0,tgContentTop=0,tgContentBottom=0;
+function syncVisibleViewport(){
+  const vv=window.visualViewport,w=window.innerWidth,inner=window.innerHeight;
+  const height=Math.round(vv&&Math.abs(vv.scale-1)<.05?Math.min(inner,vv.height):inner);
+  if(!height||height<100)return;
+  if(Math.abs(w-viewportWidth)>60){viewportPeak=height;viewportWidth=w}else viewportPeak=Math.max(viewportPeak,height);
+  document.documentElement.style.setProperty("--ps-visible-height",height+"px");
+  $("editDoc").classList.toggle("keyboard-compact",height<550||viewportPeak-height>120);
+}
+function scheduleVisibleViewport(){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(syncVisibleViewport)}
+function telegramNativeEvent(name,data={}){
+  try{if(typeof window.TelegramWebviewProxy?.postEvent==="function"){window.TelegramWebviewProxy.postEvent(name,JSON.stringify(data));return true}
+  if(window.external&&typeof window.external.notify==="function"){window.external.notify(JSON.stringify({eventType:name,eventData:data}));return true}
+  if(window.parent!==window&&document.referrer){const origin=new URL(document.referrer).origin;if(origin==="https://web.telegram.org"){window.parent.postMessage(JSON.stringify({eventType:name,eventData:data}),origin);return true}}
+  }catch(_){}return false
+}
+function telegramBridgeAvailable(){try{return typeof window.TelegramWebviewProxy?.postEvent==="function"||typeof window.external?.notify==="function"||(window.parent!==window&&new URL(document.referrer).origin==="https://web.telegram.org")}catch(_){return false}}
+function syncTelegramSafeArea(){const top=tgFullscreen?Math.max(44,tgTop+tgContentTop):0,bottom=tgFullscreen?tgBottom+tgContentBottom:0;document.documentElement.style.setProperty("--ps-tg-top",top+"px");document.documentElement.style.setProperty("--ps-tg-bottom",bottom+"px");scheduleVisibleViewport()}
+function receiveTelegramEvent(name,data){
+  if(typeof data==="string"){try{data=JSON.parse(data)}catch(_){return}}
+  if(!data||typeof data!=="object")return;
+  const inset=x=>Math.min(180,Math.max(0,Number(x)||0));
+  if(name==="fullscreen_changed"){tgFullscreen=data.is_fullscreen===true;syncTelegramSafeArea();telegramNativeEvent("web_app_request_safe_area");telegramNativeEvent("web_app_request_content_safe_area")}
+  else if(name==="safe_area_changed"){tgTop=inset(data.top);tgBottom=inset(data.bottom);syncTelegramSafeArea()}
+  else if(name==="content_safe_area_changed"){tgContentTop=inset(data.top);tgContentBottom=inset(data.bottom);syncTelegramSafeArea()}
+  else if(name==="viewport_changed")scheduleVisibleViewport();
+}
+function expandTelegram(full=true){if(!telegramBridgeAvailable())return;telegramNativeEvent("web_app_expand");if(full)telegramNativeEvent("web_app_request_fullscreen",{blur:false});telegramNativeEvent("web_app_request_safe_area");telegramNativeEvent("web_app_request_content_safe_area")}
+function initTelegramLayout(){
+  if(!telegramBridgeAvailable())return;
+  const tg=window.Telegram||(window.Telegram={}),wv=tg.WebView||(tg.WebView={}),previous=wv.receiveEvent;
+  wv.receiveEvent=(name,data)=>{if(typeof previous==="function")try{previous.call(wv,name,data)}catch(_){}receiveTelegramEvent(name,data)};
+  if(!window.TelegramGameProxy)window.TelegramGameProxy={};
+  if(typeof window.TelegramGameProxy.receiveEvent!=="function")window.TelegramGameProxy.receiveEvent=receiveTelegramEvent;
+  if(!window.TelegramGameProxy_receiveEvent)window.TelegramGameProxy_receiveEvent=receiveTelegramEvent;
+  window.addEventListener("message",e=>{if(e.source!==window.parent||e.origin!=="https://web.telegram.org")return;let d=e.data;try{if(typeof d==="string")d=JSON.parse(d)}catch(_){return}if(d)receiveTelegramEvent(d.eventType,d.eventData)});
+  $("expandEditor").hidden=false;telegramNativeEvent("web_app_ready");expandTelegram(true)
+}
+$("hideKeyboard").addEventListener("pointerdown",e=>{e.preventDefault();rememberTextSelection();hideWordKeyboard()});
+$("hideKeyboard").addEventListener("click",e=>{if(e.detail===0)hideWordKeyboard()});
+$("expandEditor").onclick=()=>{hideWordKeyboard(false);expandTelegram(true)};
+$("docEditor").addEventListener("focusin",()=>{editorNotice("");scheduleVisibleViewport()});
+window.visualViewport?.addEventListener("resize",scheduleVisibleViewport);
+window.visualViewport?.addEventListener("scroll",scheduleVisibleViewport);
+window.addEventListener("resize",scheduleVisibleViewport);
+window.addEventListener("orientationchange",()=>{viewportPeak=0;scheduleVisibleViewport()});
+initTelegramLayout();syncVisibleViewport();
 function updateFormatButtons(){
   document.querySelectorAll('.format-btn[data-cmd]').forEach(btn=>{
     let active=false;
@@ -105,12 +159,20 @@ function applyTextCommand(cmd){
   rememberTextSelection();updateFormatButtons();
 }
 function insertEditorContent(kind){
-  if(!restoreTextSelection())return;
+  if(!restoreTextSelection()){editorNotice("Сначала коснитесь места в тексте.");return}
+  let inserted=false;
   try{
-    if(kind==="nbsp")document.execCommand("insertText",false,"\u00A0");
-    if(kind==="tab")document.execCommand("insertHTML",false,'<span class="ps-tab" contenteditable="false">&nbsp;</span>');
+    if(kind==="nbsp")inserted=document.execCommand("insertText",false,"\u00A0");
+    if(kind==="tab")inserted=document.execCommand("insertHTML",false,'<span class="ps-tab" contenteditable="false">&nbsp;</span>');
   }catch(_){}
-  rememberTextSelection();
+  if(!inserted){
+    const sel=window.getSelection(),host=$("docEditor");if(!sel||!sel.rangeCount)return;
+    const r=sel.getRangeAt(0);if(!host.contains(r.commonAncestorContainer))return;
+    const node=kind==="tab"?document.createElement("span"):document.createTextNode("\u00A0");
+    if(kind==="tab"){node.className="ps-tab";node.contentEditable="false";node.textContent="\u00A0"}
+    r.deleteContents();r.insertNode(node);r.setStartAfter(node);r.collapse(true);sel.removeAllRanges();sel.addRange(r)
+  }
+  rememberTextSelection();editorNotice("");
 }
 function setHyphenation(on){
   hyphenationOn=!!on;
@@ -168,7 +230,7 @@ async function openEditableDoc(file){
     const ab=await file.arrayBuffer(),rich=docToText.html(ab),plain=docToText(ab);
     if(!rich&&!plain)throw Error("Этот DOC не удалось прочитать.");
     const d=document.createElement("div");d.className="legacy";d.contentEditable="true";d.spellcheck=false;
-    d.innerHTML=(rich&&rich.body?rich.body:esc(plain||"")).replace(/\t/g,"    ");d.lang="ru";host.appendChild(d);$("docEditor").lang="ru";setHyphenation(false);
+    d.innerHTML=(rich&&rich.body?rich.body:esc(plain||""));d.lang="ru";host.appendChild(d);$("docEditor").lang="ru";setHyphenation(false);
     S.file=file;S.format="doc";S.wordType="doc";$("editName").textContent=file.name;
     screen("editDoc");
     requestAnimationFrame(fitWordEditor);
@@ -178,6 +240,7 @@ async function openEditableDoc(file){
 async function wordEditorToPdf(){
   const host=$("docEditor");
   if(!S.file||!S.wordType)return;
+  hideWordKeyboard(false);window.getSelection()?.removeAllRanges();savedTextRange=null;
   prog(true,"Готовим PDF","Сохраняем ваши исправления");
   try{
     let bytes;
@@ -471,7 +534,7 @@ function b64u(a){let s="";a.forEach(x=>s+=String.fromCharCode(x));return btoa(s)
 function unb64(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s=s.padEnd(Math.ceil(s.length/4)*4,"=");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open("personal-sign",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("keys"))d.createObjectStore("keys");if(!d.objectStoreNames.contains("vault"))d.createObjectStore("vault",{keyPath:"id"})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function key(){const d=await db();const old=await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});if(old)return old;const p=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const jwk=await crypto.subtle.exportKey("jwk",p.publicKey);const rec={privateKey:p.privateKey,publicKeyJwk:jwk};await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(rec,"k");r.onsuccess=ok;r.onerror=()=>no(r.error)});return rec}
-async function mkpsig(bytes,sourceFormat){const h=hex(await sha(bytes)),k=await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.7.1"}}
+async function mkpsig(bytes,sourceFormat){const h=hex(await sha(bytes)),k=await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.7.2"}}
 let vaultSessionKey=null,vaultLockTimer=null;
 async function keyGet(name){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get(name);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function keyPut(name,value){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(value,name);r.onsuccess=()=>ok();r.onerror=()=>no(r.error)})}

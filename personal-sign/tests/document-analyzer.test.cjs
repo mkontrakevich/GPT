@@ -20,3 +20,70 @@ function testAnalyzer(api) {
  return results;
 }
 console.log(testAnalyzer(api));
+
+// Approved example 001: anonymized structural fixture, no real personal data.
+const assert=require("node:assert/strict");
+const example001=[
+  {
+    "id": "p0",
+    "page": 1,
+    "text": "Директору школы"
+  },
+  {
+    "id": "p1",
+    "page": 1,
+    "text": "___________________________ "
+  },
+  {
+    "id": "p2",
+    "page": 1,
+    "text": " (ФИО)"
+  },
+  {
+    "id": "p3",
+    "page": 1,
+    "text": "___________________________ "
+  },
+  {
+    "id": "p4",
+    "page": 1,
+    "text": " (контактный телефон)"
+  },
+  {
+    "id": "p5",
+    "page": 1,
+    "text": "Заявление."
+  },
+  {
+    "id": "p6",
+    "page": 1,
+    "text": "Прошу разрешить отсутствовать на учебных занятиях моему(ей) сыну (дочери) __________________________________ ученику(це) ___ «___» класса в период ____________________________________________________ ."
+  },
+  {
+    "id": "p7",
+    "page": 1,
+    "text": "Ответственность за жизнь, здоровье и прохождение учебной программы в указанный период возлагаю на себя."
+  },
+  {
+    "id": "p8",
+    "page": 1,
+    "text": "«____» ________________ 202__ г."
+  },
+  {
+    "id": "p9",
+    "page": 1,
+    "text": "________________ /_______________________/"
+  }
+];
+const exampleFields=api.analyze(example001).fields;
+assert.deepEqual(exampleFields.map(f=>f.role),["parent-name","contact-phone","student-relation","student-name","school-class","absence-period","document-date","signature","signature-name"]);
+const relation=exampleFields.find(f=>f.role==="student-relation");
+assert.deepEqual(relation.replacements["Сын"],["моему сыну","ученику"]);
+assert.deepEqual(relation.replacements["Дочь"],["моей дочери","ученице"]);
+assert.equal(relation.anchors.length,2);
+assert.equal(exampleFields.find(f=>f.role==="school-class").anchors.length,2);
+assert.equal(exampleFields.find(f=>f.role==="document-date").dateFormat,"ru-long-quoted");
+assert.equal(exampleFields.find(f=>f.role==="signature-name").dependsOn,exampleFields[0].id);
+assert.ok(exampleFields.every(f=>f.defaultValue===null));
+assert.ok(exampleFields.every(f=>f.anchors.every(a=>a.start>=0&&a.end<=example001.find(b=>b.id===a.blockId).text.length&&a.end>a.start)));
+console.log("Example 001: all nine modules and compound anchors passed");

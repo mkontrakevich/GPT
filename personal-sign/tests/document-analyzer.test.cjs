@@ -87,3 +87,11 @@ assert.equal(exampleFields.find(f=>f.role==="signature-name").dependsOn,exampleF
 assert.ok(exampleFields.every(f=>f.defaultValue===null));
 assert.ok(exampleFields.every(f=>f.anchors.every(a=>a.start>=0&&a.end<=example001.find(b=>b.id===a.blockId).text.length&&a.end>a.start)));
 console.log("Example 001: all nine modules and compound anchors passed");
+
+// Built-in template: all recipient and approved example 001 modules.
+const templateApi=require("../templates.js");
+const builtIn=templateApi.catalog.find(t=>t.id==="school-absence");
+const builtInFields=api.analyze(builtIn.rows.map(([text],i)=>({id:"t"+i,page:1,text}))).fields;
+assert.deepEqual(builtInFields.map(f=>f.role),["school-name","director-name","parent-name","contact-phone","student-relation","student-name","school-class","absence-period","document-date","signature","signature-name"]);
+assert.ok(templateApi.documentXml(builtIn).includes("<w:sectPr>"));
+console.log("Built-in school absence template: 11 logical modules passed");

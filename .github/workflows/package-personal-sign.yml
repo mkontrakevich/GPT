@@ -26,6 +26,7 @@ jobs:
           node --check personal-sign/sw.js
           node --check personal-sign/document-analyzer.js
           node --check personal-sign/word-fields.js
+          node --check personal-sign/templates.js
           node personal-sign/tests/document-analyzer.test.cjs
 
       - name: Build clean site package
@@ -39,6 +40,7 @@ jobs:
           cp personal-sign/app.js package/
           cp personal-sign/document-analyzer.js package/
           cp personal-sign/word-fields.js package/
+          cp personal-sign/templates.js package/
           cp personal-sign/sw.js package/
           cp personal-sign/manifest.webmanifest package/
           cp personal-sign/icon.svg package/

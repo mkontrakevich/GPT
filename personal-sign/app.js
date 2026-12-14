@@ -517,12 +517,57 @@ async function finalize(){
   finally{signingBusy=false;$("finish").disabled=false;prog(false)}
 }
 
+const INSTALL_GUIDES={
+ ios:{label:"iPhone и iPad",steps:[
+ ["Открой Personal Sign в Safari","Если сайт открыт внутри другого приложения, открой ссылку в Safari."],
+ ["Нажми «Поделиться»","Значок квадрата со стрелкой вверх. При необходимости открой меню страницы."],
+ ["Выбери «На экран „Домой“»","Прокрути список действий. Если пункта нет, проверь «Редактировать действия»."],
+ ["Нажми «Добавить»","Если доступен переключатель «Открыть как веб-приложение», включи его."]
+ ],result:"Значок появится на экране «Домой».",note:""},
+ android:{label:"Android",steps:[
+ ["Открой Personal Sign в Chrome","Если сайт открыт внутри мессенджера, открой ссылку во внешнем браузере."],
+ ["Открой меню браузера","Нажми три точки ⋮."],
+ ["Выбери установку","Нажми «Добавить на главный экран» или «Установить приложение», если доступно."],
+ ["Подтверди добавление","Нажми «Установить» или «Добавить»."]
+ ],result:"Значок появится на главном экране или в списке приложений.",note:"Названия команд могут отличаться в зависимости от браузера и версии Android."},
+ desktop:{label:"Компьютер · Windows, macOS, Linux",steps:[
+ ["Открой Personal Sign в браузере","Для установки веб-приложения используй Chrome или Edge."],
+ ["Найди команду установки","Проверь значок установки в адресной строке или меню браузера. В Edge: меню → Приложения."],
+ ["Установи приложение","Выбери установку Personal Sign и подтверди действие. На macOS Safari можно использовать «Файл» → «Добавить в Dock», если доступно."],
+ ["Открывай через значок","Найди приложение в меню запуска, списке приложений или Dock."]
+ ],result:"Personal Sign можно открывать как отдельное приложение, если браузер поддерживает установку.",note:"Если установка недоступна, сохрани страницу в закладках. Расположение команд зависит от браузера."}
+};
+function detectInstallPlatform(n=navigator){
+ const ua=String(n.userAgent||"");
+ if(/iPhone|iPad|iPod/i.test(ua)||(/Mac/i.test(String(n.platform||""))&&Number(n.maxTouchPoints)>1))return "ios";
+ if(/Android/i.test(ua)||/Android/i.test(String(n.userAgentData?.platform||"")))return "android";
+ return "desktop";
+}
+function showInstallPlatform(platform){
+ const g=INSTALL_GUIDES[platform]||INSTALL_GUIDES.desktop;
+ $("helpPlatform").textContent=g.label;
+ document.querySelectorAll("[data-install-platform]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.installPlatform===platform)));
+ const list=$("helpInstallSteps");
+ [...list.children].forEach((li,i)=>{
+  li.querySelector("strong").textContent=g.steps[i][0];
+  li.querySelector("p").textContent=g.steps[i][1];
+  const svg=li.querySelector("svg");
+  if(svg)svg.hidden=platform!=="ios";
+  li.style.gridTemplateColumns=platform==="ios"?"24px minmax(0,1fr) 40px":"24px minmax(0,1fr)";
+ });
+ $("helpInstallResult").textContent=g.result;
+ $("helpInstallNote").textContent=g.note;
+ $("helpInstallNote").hidden=!g.note;
+}
+document.querySelectorAll("[data-install-platform]").forEach(b=>b.addEventListener("click",()=>showInstallPlatform(b.dataset.installPlatform)));
+
 function closeHelp(){
   $("helpModal").hidden=true;
   $("helpImage").removeAttribute("src");
 }
 document.querySelectorAll(".help-link").forEach(btn=>btn.addEventListener("click",()=>{
   const home=btn.dataset.instruction==="home";
+  if(home)showInstallPlatform(detectInstallPlatform());
   $("helpInstructions").hidden=!home;
   $("helpImage").hidden=home;
   if(!home){$("helpImage").src="./help/how-to-use.webp";$("helpImage").alt="Как пользоваться Personal Sign";}
@@ -580,7 +625,7 @@ function b64u(a){let s="";a.forEach(x=>s+=String.fromCharCode(x));return btoa(s)
 function unb64(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s=s.padEnd(Math.ceil(s.length/4)*4,"=");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open("personal-sign",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("keys"))d.createObjectStore("keys");if(!d.objectStoreNames.contains("vault"))d.createObjectStore("vault",{keyPath:"id"})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function key(){const d=await db();const old=await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});if(old)return old;const p=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const jwk=await crypto.subtle.exportKey("jwk",p.publicKey);const rec={privateKey:p.privateKey,publicKeyJwk:jwk};await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(rec,"k");r.onsuccess=ok;r.onerror=()=>no(r.error)});return rec}
-async function mkpsig(bytes,sourceFormat,localKey=null){const h=hex(await sha(bytes)),k=localKey||await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.9.0-dev.4"}}
+async function mkpsig(bytes,sourceFormat,localKey=null){const h=hex(await sha(bytes)),k=localKey||await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.9.0-dev.5"}}
 async function saveLocalProof(proof){
  const d=await db();await new Promise((ok,no)=>{const tx=d.transaction("keys","readwrite");tx.objectStore("keys").put(proof,"proof:"+proof.documentSha256);tx.oncomplete=ok;tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error||Error("Local proof transaction aborted"))});
 }

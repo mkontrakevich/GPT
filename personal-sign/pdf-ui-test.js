@@ -1,0 +1,53 @@
+/* Synthetic browser UI regression. Not loaded by the regular app. */
+(async()=>{
+ const $=id=>document.getElementById(id),checks=[];
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const wait=async(pred,name)=>{for(let i=0;i<180;i++){if(pred())return;await sleep(100)}throw Error("Timeout: "+name)};
+ const check=(name,pass,detail)=>{checks.push({name,pass:!!pass,detail});if(!pass)throw Error(name+": "+JSON.stringify(detail))};
+ const report=document.createElement("pre");report.id="pdfUiTest";document.body.append(report);
+ const choose=(input,file)=>{const d=new DataTransfer();d.items.add(file);input.files=d.files;input.dispatchEvent(new Event("change",{bubbles:true}))};
+ const messages=[];window.alert=s=>messages.push(String(s));
+ try{
+  check("no sidecar download button",!$("getPsig"));
+  const doc=await PDFLib.PDFDocument.create();doc.addPage().drawText("Synthetic UI test");
+  const original=await doc.save(),f=new File([original],"ui-test.pdf",{type:"application/pdf"});
+  choose($("picker"),f);
+  await wait(()=>$("sign").classList.contains("on")&&$("counter").textContent==="1 / 1"&&$("pdfc").width>10,"PDF render");
+  check("PDF opened",true);
+  const stage=$("stage"),r=stage.getBoundingClientRect();
+  stage.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,clientX:r.left+r.width*.5,clientY:r.top+r.height*.7,pointerId:1}));
+  await wait(()=>$("modal").classList.contains("on")&&$("pad").width>10,"signature pad");
+  await sleep(250);
+  const pad=$("pad"),p=pad.getBoundingClientRect();
+  pad.setPointerCapture=()=>{};pad.releasePointerCapture=()=>{};
+  const e=(x,y)=>({preventDefault(){},clientX:p.left+p.width*x,clientY:p.top+p.height*y,pointerId:1,pressure:.5,timeStamp:performance.now()});
+  pad.onpointerdown(e(.2,.35));pad.onpointermove(e(.45,.6));pad.onpointermove(e(.7,.3));pad.onpointerup(e(.7,.3));
+  check("signature drawn",!$("okPad").disabled);
+  $("okPad").click();$("finish").click();
+  await wait(()=>$("done").classList.contains("on")||messages.length,"signing");
+  check("full signing flow completed",$("done").classList.contains("on"),messages);
+  let captured=null;
+  Object.defineProperty(navigator,"canShare",{configurable:true,value:d=>!!d.files?.length});
+  Object.defineProperty(navigator,"share",{configurable:true,value:async d=>{captured=d.files}});
+  $("schoolOpen").click();$("schoolShare").click();
+  await wait(()=>!!captured,"share file");
+  check("share sends only PDF",captured.length===1&&captured[0].type==="application/pdf"&&captured[0].name.endsWith(".pdf"));
+  const signed=captured[0],bytes=new Uint8Array(await signed.arrayBuffer());
+  const proof=await PersonalSignPDFSeal.verify(bytes);
+  check("shared PDF verified",proof.status==="valid",proof);
+  const db=await new Promise((ok,no)=>{const req=indexedDB.open("personal-sign",2);req.onsuccess=()=>ok(req.result);req.onerror=no});
+  const keys=await new Promise((ok,no)=>{const req=db.transaction("keys","readonly").objectStore("keys").getAllKeys();req.onsuccess=()=>ok(req.result);req.onerror=no});
+  db.close();check("local proof automatically stored",keys.some(k=>typeof k==="string"&&k.startsWith("proof:")));
+  $("schoolBack").click();$("doneHome").click();await wait(()=>$("home").classList.contains("on"),"return home");
+  $("openVerify").click();
+  check("legacy inputs collapsed",!$("vpsig").closest("details").open);
+  choose($("vpdf"),signed);await wait(()=>$("vresult").classList.contains("ok"),"automatic PDF verification");
+  check("one PDF verifies with identity caveat",$("vresult").textContent.includes("Личность подписанта не установлена"));
+  const tampered=new Uint8Array(bytes.length+1);tampered.set(bytes);tampered[tampered.length-1]=10;
+  choose($("vpdf"),new File([tampered],"tampered.pdf",{type:"application/pdf"}));await wait(()=>$("vresult").classList.contains("err"),"tampered verification");
+  check("changed PDF rejected",true);
+  choose($("vpdf"),f);await wait(()=>$("vresult").textContent.includes("Целостность не подтверждена"),"unsigned verification");
+  check("unsigned PDF distinguished",true);
+  report.textContent=JSON.stringify({ok:true,checks},null,2);report.dataset.done="1";
+ }catch(e){report.textContent=JSON.stringify({ok:false,checks,error:String(e.stack||e),messages},null,2);report.dataset.done="1"}
+})();

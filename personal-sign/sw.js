@@ -1,7 +1,7 @@
-const CACHE="personal-sign-2.8.0-dev";
+const CACHE="personal-sign-2.8.0-dev-templates1";
 const APP=[
 "./","./index.html","./app.js?v=2.8.0-dev","./manifest.webmanifest","./icon.svg","./favicon.ico","./apple-touch-icon.png","./help/how-to-use.webp","./help/add-to-home-screen.webp",
-"./document-analyzer.js","./word-fields.js",
+"./document-analyzer.js","./word-fields.js","./templates.js?v=1",
 "./vendor/jszip-3.10.1.min.js",
 "./vendor/docx-preview-0.4.1.min.js",
 "./vendor/html2canvas-1.4.1.min.js",

@@ -46,7 +46,7 @@ function ascii(bytes){let s="";for(let i=0;i<bytes.length;i+=32768)s+=String.fro
 function locate(s,needle){const i=s.indexOf(needle);if(i<0||s.indexOf(needle,i+1)>=0)throw Error("Signature placeholder is ambiguous");return i}
 async function seal(doc,key,pdf=root.PDFLib){
  const {PDFName,PDFHexString,PDFString}=pdf,ctx=doc.context,form=doc.getForm();
- if(form.getFields().some(f=>f.constructor.name==="PDFSignature"||f.getName()==="PersonalSign.Device"))throw Error("PDF уже содержит цифровую подпись. Повторное подписание не поддерживается.");
+ if(form.getFields().some(f=>f instanceof pdf.PDFSignature||f.getName()==="PersonalSign.Device"))throw Error("PDF уже содержит цифровую подпись. Повторное подписание не поддерживается.");
  const sig=ctx.obj({Type:"Sig",Filter:"Adobe.PPKLite",SubFilter:"adbe.pkcs7.detached",ByteRange:[0,1111111111,2222222222,3333333333],Contents:PDFHexString.of(PLACE),Name:PDFString.of("Personal Sign Device")});
  const sigRef=ctx.register(sig),field=ctx.obj({FT:"Sig",T:PDFString.of("PersonalSign.Device"),V:sigRef,Ff:1});
  const fieldRef=ctx.register(field);form.acroForm.addField(fieldRef);form.acroForm.dict.set(PDFName.of("SigFlags"),ctx.obj(3));

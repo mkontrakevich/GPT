@@ -14,7 +14,7 @@ let savedTextRange=null,hyphenationOn=false;
 let strokes=[],curStroke=null,penDown=false,move=null;
 
 function clamp(a,b,v){return Math.max(a,Math.min(b,v))}
-function screen(id){if(id!=="editDoc")hideWordKeyboard(false);screens.forEach(x=>x.classList.toggle("on",x.id===id));syncVisibleViewport();}
+function screen(id){if(id!=="editDoc")hideWordKeyboard(false);screens.forEach(x=>x.classList.toggle("on",x.id===id));syncVisibleViewport();if(id==="home")try{window.PersonalSignRating?.homeEntered()}catch(_){}}
 function prog(on,title,detail){
   $("progress").classList.toggle("on",on);
   if(title)$("ptitle").textContent=title;
@@ -512,7 +512,7 @@ async function finalize(){
     try{if(S.pdf)await S.pdf.destroy()}catch(_){}
     S.pdf=null;S.bytes=null;S.file=null;S.format=null;S.place=null;S.tap=null;S.signature=null;
     strokes=[];curStroke=null;penDown=false;$("sig").hidden=true;$("sigimg").removeAttribute("src");
-    $("pdfc").width=1;$("pdfc").height=1;pad.width=1;pad.height=1;screen("done");
+    $("pdfc").width=1;$("pdfc").height=1;pad.width=1;pad.height=1;screen("done");try{window.PersonalSignRating?.signed()}catch(_){}
   }catch(e){alert(e.message||"Не удалось подписать документ.")}
   finally{signingBusy=false;$("finish").disabled=false;prog(false)}
 }

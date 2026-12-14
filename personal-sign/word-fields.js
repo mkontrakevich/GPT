@@ -6,7 +6,7 @@ function formatDate(iso,long){
   const [y,m,d]=iso.split("-");
   return long?"«"+d+"» "+months[Number(m)-1]+" "+y+" г.":d+"."+m+"."+y;
 }
-function mount(host, notice, demoValues=null){
+function mount(host, notice, demoValues=null, exampleId=null){
   const analyzer=root.PersonalSignDocumentAnalyzer;
   if(!analyzer)throw Error("Анализатор недоступен.");
   const pages=[...host.querySelectorAll("section.docx,.legacy")],blocks=[],runs=new Map(),byParagraph=new Map();
@@ -134,6 +134,20 @@ function mount(host, notice, demoValues=null){
         const suggested=f.dependsOn?values.get(f.dependsOn)?.[0]:"";
         const input=addControl(f.label,f.type==="multiline"?"textarea":f.type==="email"?"email":f.type==="phone"?"tel":"text",current?.[0]||suggested||(f.operation==="replace"?f.originalValue:""));
         if(f.type==="number")input.inputMode="decimal";
+      }
+      const sample=root.PersonalSignTemplates;
+      if(exampleId&&sample&&f.role){
+        const hint=sample.exampleText(f.role);
+        if(hint){
+          const help=document.createElement("div");help.className="ps-field-example";
+          const title=document.createElement("small");title.textContent="Пример заполнения";
+          const value=document.createElement("strong");value.textContent=hint;help.append(title,value);
+          if(f.role==="student-name"){const note=document.createElement("small");note.textContent="ФИО ученика в дательном падеже";help.append(note);}
+          if(f.role==="director-name"){const note=document.createElement("small");note.textContent="ФИО директора в дательном падеже";help.append(note);}
+          form.append(help);
+        }
+        const details=document.createElement("details");details.className="ps-example-details";
+        const summary=document.createElement("summary");summary.textContent="Посмотреть весь образец";details.append(summary,sample.renderExample(exampleId,f.role));form.append(details);
       }
       const actions=document.createElement("div");actions.className="ps-smart-actions";
       const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=()=>dialog.close();

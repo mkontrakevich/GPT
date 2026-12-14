@@ -515,6 +515,28 @@ $("helpModal").addEventListener("click",e=>{if(e.target===$("helpModal"))closeHe
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("helpModal").hidden)closeHelp()});
 
 $("start").onclick=()=>$("picker").click();
+(function mountTemplateLibrary(){
+  const list=$("templateList"),status=$("templateStatus"),api=window.PersonalSignTemplates;
+  if(!list||!status||!api)return;
+  for(const template of api.catalog){
+    const button=document.createElement("button");button.type="button";button.className="ps-template-item";
+    const mark=document.createElement("span");mark.className="ps-template-mark";mark.textContent="▤";mark.setAttribute("aria-hidden","true");
+    const copy=document.createElement("span"),title=document.createElement("b"),category=document.createElement("small"),note=document.createElement("small");
+    title.textContent=template.title;category.textContent=template.category;note.textContent=template.source;copy.append(title,category,note);
+    const arrow=document.createElement("span");arrow.className="ps-chevron";arrow.textContent="›";arrow.setAttribute("aria-hidden","true");button.append(mark,copy,arrow);list.append(button);
+    button.onclick=async()=>{
+      const buttons=[...list.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);
+      status.hidden=false;status.textContent="Подготавливаем бланк…";
+      prog(true,"Открываем шаблон","Создаём чистый документ на устройстве");
+      try{
+        const file=await api.create(template.id);
+        await openEditableDocx(file);
+        status.textContent="";status.hidden=true;
+      }catch(e){status.textContent=e.message||"Не удалось открыть шаблон. Повторите попытку.";}
+      finally{prog(false);buttons.forEach(b=>b.disabled=false);}
+    };
+  }
+})();
 $("picker").onchange=e=>{choose(e.target.files[0]);e.target.value=""};
 $("editBack").onclick=async()=>{await wipeSession();screen("home")};
 $("editContinue").onclick=wordEditorToPdf;

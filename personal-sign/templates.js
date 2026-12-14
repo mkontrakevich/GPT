@@ -21,24 +21,37 @@ const rows=Object.freeze([
   ["«____» ________________ 20____ г.","right"],
   ["________________ /_______________________/","right"]
 ].map(row=>Object.freeze(row)));
+const demoValues=Object.freeze({
+  "school-name":Object.freeze(["ГБОУ «Школа № 1302»"]),
+  "director-name":Object.freeze(["Харьковой Н. П."]),
+  "parent-name":Object.freeze(["Иванова Анна Сергеевна"]),
+  "contact-phone":Object.freeze(["+7 (000) 000-00-00"]),
+  "student-relation":Object.freeze(["Сын"]),
+  "student-name":Object.freeze(["Иванову Алексею Михайловичу"]),
+  "school-class":Object.freeze(["6","А"]),
+  "absence-period":Object.freeze(["2026-12-17","2026-12-18"]),
+  "document-date":Object.freeze(["2026-12-14"]),
+  "signature-name":Object.freeze(["Иванова Анна Сергеевна"])
+});
 const catalog=Object.freeze([Object.freeze({id:"school-absence",version:1,title:"Заявление на отсутствие",category:"Школьные документы",filename:"Заявление на отсутствие.docx",source:"Универсальный бланк на основе утверждённого примера №001; не является официальной формой конкретной школы.",rows})]);
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function documentXml(template){
+function documentXml(template,demo=false){
  const ns="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
- const body=template.rows.map(([line,align,caption])=>'<w:p><w:pPr><w:jc w:val="'+align+'"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="'+(caption?20:28)+'"/><w:szCs w:val="'+(caption?20:28)+'"/>'+(caption?'<w:i/>':'')+'</w:rPr><w:t xml:space="preserve">'+esc(line)+'</w:t></w:r></w:p>').join("");
+ const formRows=demo?[["ОБРАЗЕЦ — НЕ ДЛЯ ОТПРАВКИ","center",true],...template.rows]:template.rows;
+ const body=formRows.map(([line,align,caption])=>'<w:p><w:pPr><w:jc w:val="'+align+'"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="'+(caption?20:28)+'"/><w:szCs w:val="'+(caption?20:28)+'"/>'+(caption?'<w:i/>':'')+'</w:rPr><w:t xml:space="preserve">'+esc(line)+'</w:t></w:r></w:p>').join("");
  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="'+ns+'"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1701" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>';
 }
-async function create(id){
+async function create(id,demo=false){
  const template=catalog.find(t=>t.id===id);
  if(!template)throw Error("Шаблон не найден");
  if(!root.JSZip)throw Error("Не удалось открыть библиотеку документов");
  const zip=new root.JSZip();
  zip.file("[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
  zip.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
- zip.file("word/document.xml",documentXml(template));
+ zip.file("word/document.xml",documentXml(template,demo));
  const bytes=await zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
- return new File([bytes],template.filename,{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+ return new File([bytes],demo?"ОБРАЗЕЦ — "+template.filename:template.filename,{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
 }
-const api=Object.freeze({catalog,create,documentXml});
+const api=Object.freeze({catalog,create,documentXml,demoValues});
 if(typeof module==="object"&&module.exports)module.exports=api;else root.PersonalSignTemplates=api;
 })(globalThis);

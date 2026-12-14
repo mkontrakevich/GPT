@@ -6,7 +6,7 @@ function formatDate(iso,long){
   const [y,m,d]=iso.split("-");
   return long?"«"+d+"» "+months[Number(m)-1]+" "+y+" г.":d+"."+m+"."+y;
 }
-function mount(host, notice){
+function mount(host, notice, demoValues=null){
   const analyzer=root.PersonalSignDocumentAnalyzer;
   if(!analyzer)throw Error("Анализатор недоступен.");
   const pages=[...host.querySelectorAll("section.docx,.legacy")],blocks=[],runs=new Map(),byParagraph=new Map();
@@ -46,7 +46,7 @@ function mount(host, notice){
     }
   }
   const count=fields.length;
-  const report=()=>notice(count?"Найдено областей: "+count+". Заполнено: "+values.size+". Подпись — на следующем этапе.":"Области не распознаны. Проверьте документ; автоматическое заполнение недоступно.");
+  const report=()=>notice(count?(demoValues?"Демонстрационный образец. ":"")+"Найдено областей: "+count+". Заполнено: "+values.size+". Подпись — на следующем этапе.":"Области не распознаны. Проверьте документ; автоматическое заполнение недоступно.");
   function applyPart(entry,index,value){
     const fragments=entry.parts[index],first=fragments[0].span;
     first.textContent=value;
@@ -81,6 +81,23 @@ function mount(host, notice){
       if(cursor<end)p.span.append(document.createTextNode(original.slice(cursor,end)));
       offset=end;
     }
+  }
+  function applyValues(entry,val){
+    const {f,parts}=entry;
+        if(f.type==="choice")applyChoice(entry,val[0]);
+        else if(f.type==="class"){applyPart(entry,0,val[0]);applyPart(entry,1,val[1].toUpperCase());val[1]=val[1].toUpperCase();}
+        else if(f.type==="period")applyPart(entry,0,"с "+formatDate(val[0],false)+" по "+formatDate(val[1],false));
+        else if(f.type==="date")applyPart(entry,0,formatDate(val[0],f.dateFormat==="ru-long-quoted"));
+        else applyPart(entry,0,val[0]);
+        values.set(f.id,val);
+        for(const part of parts)for(const p of part)p.span.classList.add("ps-smart-done");
+        // Parent change invalidates prior confirmation of dependent signature name.
+        for(const dependent of fields.filter(e=>e.f.dependsOn===f.id&&values.has(e.f.id))){
+          if(values.get(dependent.f.id)[0]!==val[0]){
+            values.delete(dependent.f.id);applyPart(dependent,0,dependent.original[0]);
+            for(const part of dependent.parts)for(const p of part)p.span.classList.remove("ps-smart-done");
+          }
+        }
   }
   for(const entry of fields){
     const {f,parts}=entry;
@@ -126,20 +143,7 @@ function mount(host, notice){
         e.preventDefault();if(!form.reportValidity())return;
         const val=controls.map(c=>c.value.trim());if(val.some(v=>!v))return;
         if(f.type==="period"&&val[1]<val[0]){controls[1].setCustomValidity("Дата окончания должна быть не раньше начала");controls[1].reportValidity();return;}
-        if(f.type==="choice")applyChoice(entry,val[0]);
-        else if(f.type==="class"){applyPart(entry,0,val[0]);applyPart(entry,1,val[1].toUpperCase());val[1]=val[1].toUpperCase();}
-        else if(f.type==="period")applyPart(entry,0,"с "+formatDate(val[0],false)+" по "+formatDate(val[1],false));
-        else if(f.type==="date")applyPart(entry,0,formatDate(val[0],f.dateFormat==="ru-long-quoted"));
-        else applyPart(entry,0,val[0]);
-        values.set(f.id,val);
-        for(const part of parts)for(const p of part)p.span.classList.add("ps-smart-done");
-        // Parent change invalidates prior confirmation of dependent signature name.
-        for(const dependent of fields.filter(e=>e.f.dependsOn===f.id&&values.has(e.f.id))){
-          if(values.get(dependent.f.id)[0]!==val[0]){
-            values.delete(dependent.f.id);applyPart(dependent,0,dependent.original[0]);
-            for(const part of dependent.parts)for(const p of part)p.span.classList.remove("ps-smart-done");
-          }
-        }
+        applyValues(entry,val);
         report();dialog.close();
       };
       dialog.addEventListener("close",()=>dialog.remove(),{once:true});
@@ -149,6 +153,12 @@ function mount(host, notice){
       const span=p.span;span.tabIndex=i===0?0:-1;span.setAttribute("aria-label",f.label);
       span.addEventListener("click",activate);
       span.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activate();}});
+    }
+  }
+  if(demoValues){
+    for(const entry of fields){
+      const val=demoValues[entry.f.role];
+      if(entry.f.type!=="signature"&&Array.isArray(val)&&val.every(v=>typeof v==="string"&&v.length))applyValues(entry,[...val]);
     }
   }
   host.classList.add("ps-smart-active");report();

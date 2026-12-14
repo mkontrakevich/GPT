@@ -546,21 +546,18 @@ $("start").onclick=()=>$("picker").click();
     const copy=document.createElement("span"),title=document.createElement("b"),category=document.createElement("small"),note=document.createElement("small");
     title.textContent=template.title;category.textContent=template.category;note.textContent=template.source;copy.append(title,category,note);
     const arrow=document.createElement("span");arrow.className="ps-chevron";arrow.textContent="›";arrow.setAttribute("aria-hidden","true");button.append(mark,copy,arrow);list.append(button);
-    const openTemplate=async(demo=false)=>{
+    const openTemplate=async()=>{
       const buttons=[...list.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);
       status.hidden=false;status.textContent="Подготавливаем бланк…";
       prog(true,"Открываем шаблон","Создаём чистый документ на устройстве");
       try{
-        const file=await api.create(template.id,demo);
-        await openEditableDocx(file,demo?api.demoValues:null,template.id);
+        const file=await api.create(template.id,false);
+        await openEditableDocx(file,null,template.id);
         status.textContent="";status.hidden=true;
       }catch(e){status.textContent=e.message||"Не удалось открыть шаблон. Повторите попытку.";}
       finally{prog(false);buttons.forEach(b=>b.disabled=false);}
     };
-    button.onclick=()=>openTemplate(false);
-    if(template.id==="school-absence"){
-      const demo=document.createElement("button");demo.type="button";demo.className="btn ps-template-demo";demo.textContent="Пример заполнения · школа № 1302";demo.onclick=()=>openTemplate(true);list.append(demo);
-    }
+    button.onclick=openTemplate;
   }
 })();
 $("picker").onchange=e=>{choose(e.target.files[0]);e.target.value=""};
@@ -585,7 +582,7 @@ function b64u(a){let s="";a.forEach(x=>s+=String.fromCharCode(x));return btoa(s)
 function unb64(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s=s.padEnd(Math.ceil(s.length/4)*4,"=");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open("personal-sign",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("keys"))d.createObjectStore("keys");if(!d.objectStoreNames.contains("vault"))d.createObjectStore("vault",{keyPath:"id"})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function key(){const d=await db();const old=await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});if(old)return old;const p=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const jwk=await crypto.subtle.exportKey("jwk",p.publicKey);const rec={privateKey:p.privateKey,publicKeyJwk:jwk};await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(rec,"k");r.onsuccess=ok;r.onerror=()=>no(r.error)});return rec}
-async function mkpsig(bytes,sourceFormat,localKey=null){const h=hex(await sha(bytes)),k=localKey||await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.9.0-dev.1"}}
+async function mkpsig(bytes,sourceFormat,localKey=null){const h=hex(await sha(bytes)),k=localKey||await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.9.0-dev.2"}}
 async function saveLocalProof(proof){
  const d=await db();await new Promise((ok,no)=>{const tx=d.transaction("keys","readwrite");tx.objectStore("keys").put(proof,"proof:"+proof.documentSha256);tx.oncomplete=ok;tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error||Error("Local proof transaction aborted"))});
 }

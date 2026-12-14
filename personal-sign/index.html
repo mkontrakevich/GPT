@@ -296,6 +296,12 @@ body{background:linear-gradient(180deg,#f9f8fe,#f8f7fd 65%,#f2effa)}
 #privacy .ps-usage-actions{display:flex;width:auto}
 #privacy .ps-usage-actions button{white-space:nowrap}
 @media(max-width:650px){.ps-count-badge{padding:4px 6px;min-width:40px}.ps-count-badge svg{width:15px}}
+
+/* Document zoom is confined to the scrollable paper, not the application UI. */
+#editDoc .editor-wrap{min-width:0;touch-action:pan-x pan-y;overscroll-behavior:contain}
+#docEditor{width:100%;min-width:100%;min-height:0}
+#docEditor .docx-wrapper{margin:0 auto!important;flex-shrink:0}
+#docEditor .legacy{flex-shrink:0}
 </style>
 </head>
 <body>
@@ -430,7 +436,7 @@ body{background:linear-gradient(180deg,#f9f8fe,#f8f7fd 65%,#f2effa)}
 <script src="./word-fields.js?v=3"></script>
 <script src="./templates.js?v=3"></script>
 <script src="./pdf-seal.js?v=1"></script>
-<script src="./app.js?v=2.9.0-dev.8-r1"></script>
+<script src="./app.js?v=2.9.0-dev.8-r2"></script>
 <script src="./usage.js?v=2"></script>
 <script src="./rating.js?v=1"></script>
 </body>

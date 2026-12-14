@@ -1,7 +1,7 @@
-const CACHE="personal-sign-2.8.0-dev-templates1";
+const CACHE="personal-sign-2.8.0-dev.2-templates2";
 const APP=[
-"./","./index.html","./app.js?v=2.8.0-dev","./manifest.webmanifest","./icon.svg","./favicon.ico","./apple-touch-icon.png","./help/how-to-use.webp","./help/add-to-home-screen.webp",
-"./document-analyzer.js","./word-fields.js","./templates.js?v=1",
+"./","./index.html","./app.js?v=2.8.0-dev.2","./manifest.webmanifest","./icon.svg","./favicon.ico","./apple-touch-icon.png","./help/how-to-use.webp","./help/add-to-home-screen.webp",
+"./document-analyzer.js","./word-fields.js?v=2","./templates.js?v=2",
 "./vendor/jszip-3.10.1.min.js",
 "./vendor/docx-preview-0.4.1.min.js",
 "./vendor/html2canvas-1.4.1.min.js",

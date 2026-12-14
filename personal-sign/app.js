@@ -207,7 +207,20 @@ $("docEditor").addEventListener("keydown",e=>{
   }
 });
 
-async function openEditableDocx(file,demoValues=null){
+function configureEditorExample(exampleId){
+  const button=$("editorExample");if(!button)return;
+  button.hidden=!exampleId;
+  button.onclick=exampleId?()=>{
+    if(document.querySelector("dialog.ps-example-dialog[open]"))return;
+    const dialog=document.createElement("dialog");dialog.className="ps-example-dialog";
+    const top=document.createElement("div");top.className="ps-example-head";
+    const title=document.createElement("strong");title.textContent="Образец заполнения";
+    const close=document.createElement("button");close.type="button";close.className="btn";close.textContent="Вернуться к заполнению";close.onclick=()=>dialog.close();top.append(title,close);
+    dialog.append(top,window.PersonalSignTemplates.renderExample(exampleId));document.body.append(dialog);
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+  }:null;
+}
+async function openEditableDocx(file,demoValues=null,exampleId=null){
   if(!window.docx)throw Error("Не удалось открыть документ Word.");
   const host=$("docEditor");host.innerHTML="";
   prog(true,"Открываем документ","Подготавливаем редактируемый текст");
@@ -218,7 +231,8 @@ async function openEditableDocx(file,demoValues=null){
     sections.forEach(s=>{s.contentEditable="false";s.spellcheck=false;s.lang="ru"}); $("docEditor").lang="ru"; setHyphenation(false);
     S.file=file;S.format="docx";S.wordType="docx";$("editName").textContent=file.name;
     screen("editDoc");
-    PersonalSignWordFields.mount(host,editorNotice,demoValues);
+    configureEditorExample(exampleId);
+    PersonalSignWordFields.mount(host,editorNotice,demoValues,exampleId);
     requestAnimationFrame(fitWordEditor);
   }finally{prog(false)}
 }
@@ -234,6 +248,7 @@ async function openEditableDoc(file){
     d.innerHTML=(rich&&rich.body?rich.body:esc(plain||""));d.lang="ru";host.appendChild(d);$("docEditor").lang="ru";setHyphenation(false);
     S.file=file;S.format="doc";S.wordType="doc";$("editName").textContent=file.name;
     screen("editDoc");
+    configureEditorExample(null);
     PersonalSignWordFields.mount(host,editorNotice);
     requestAnimationFrame(fitWordEditor);
   }finally{prog(false)}
@@ -530,7 +545,7 @@ $("start").onclick=()=>$("picker").click();
       prog(true,"Открываем шаблон","Создаём чистый документ на устройстве");
       try{
         const file=await api.create(template.id,demo);
-        await openEditableDocx(file,demo?api.demoValues:null);
+        await openEditableDocx(file,demo?api.demoValues:null,template.id);
         status.textContent="";status.hidden=true;
       }catch(e){status.textContent=e.message||"Не удалось открыть шаблон. Повторите попытку.";}
       finally{prog(false);buttons.forEach(b=>b.disabled=false);}
@@ -563,7 +578,7 @@ function b64u(a){let s="";a.forEach(x=>s+=String.fromCharCode(x));return btoa(s)
 function unb64(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s=s.padEnd(Math.ceil(s.length/4)*4,"=");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open("personal-sign",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("keys"))d.createObjectStore("keys");if(!d.objectStoreNames.contains("vault"))d.createObjectStore("vault",{keyPath:"id"})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function key(){const d=await db();const old=await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});if(old)return old;const p=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const jwk=await crypto.subtle.exportKey("jwk",p.publicKey);const rec={privateKey:p.privateKey,publicKeyJwk:jwk};await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(rec,"k");r.onsuccess=ok;r.onerror=()=>no(r.error)});return rec}
-async function mkpsig(bytes,sourceFormat){const h=hex(await sha(bytes)),k=await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.8.0-dev.2"}}
+async function mkpsig(bytes,sourceFormat){const h=hex(await sha(bytes)),k=await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.8.0-dev.3"}}
 let vaultSessionKey=null,vaultLockTimer=null;
 async function keyGet(name){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get(name);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function keyPut(name,value){const d=await db();return await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(value,name);r.onsuccess=()=>ok();r.onerror=()=>no(r.error)})}

@@ -65,16 +65,53 @@ async function htmlCanvasToPdf(node){
 
 function esc(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
 
-function fitWordEditor(){
-  const host=$("docEditor"),wrap=host.firstElementChild;
-  if(!wrap)return;
-  wrap.style.zoom="1";
-  const viewport=$("docEditor").parentElement;
-  const natural=Math.max(wrap.scrollWidth||0,wrap.getBoundingClientRect().width||0,794);
-  const scale=Math.min(1,Math.max(.3,(viewport.clientWidth-14)/natural));
-  wrap.style.zoom=String(scale);
-  S.wordScale=scale;
+let wordView={node:null,width:0,fit:1,scale:1,available:0},wordPinch=null,wordTapGuard=0;
+const wordHost=()=>$("docEditor"),wordViewport=()=>wordHost().parentElement;
+function wordPaper(){return wordHost().querySelector(".docx-wrapper")||wordHost().querySelector(".legacy")}
+function wordAvailable(){const v=wordViewport(),s=getComputedStyle(v);return Math.max(1,v.clientWidth-parseFloat(s.paddingLeft||0)-parseFloat(s.paddingRight||0))}
+function applyWordZoom(scale,point=null){
+ const v=wordViewport(),host=wordHost(),node=wordView.node;if(!node||!node.isConnected)return;
+ const before=node.getBoundingClientRect(),old=wordView.scale||1;
+ const anchor=point?{x:(point.x-before.left)/old,y:(point.y-before.top)/old}:null;
+ const next=Math.max(wordView.fit,Math.min(3,scale));
+ node.style.zoom=String(next);host.style.width=Math.max(wordView.available,Math.ceil(wordView.width*next))+"px";
+ wordView.scale=next;S.wordScale=next;
+ if(anchor){const after=node.getBoundingClientRect();v.scrollLeft+=after.left+anchor.x*next-point.x;v.scrollTop+=after.top+anchor.y*next-point.y}
 }
+function fitWordEditor(reset=false){
+ const host=wordHost(),node=wordPaper(),v=wordViewport();if(!node||!v.clientWidth)return;
+ const available=wordAvailable(),fresh=wordView.node!==node;
+ if(fresh||reset===true){
+  node.style.zoom="1";node.style.width="";host.style.width="100%";
+  const pages=[...host.querySelectorAll("section.docx")];
+  const natural=Math.max(1,...(pages.length?pages:[node]).map(p=>p.offsetWidth||p.getBoundingClientRect().width));
+  node.style.width=natural+"px";
+  const fit=Math.min(1,available/natural);
+  wordView={node,width:natural,fit,scale:1,available};
+  applyWordZoom(fit);v.scrollLeft=0;v.scrollTop=0;wordPinch=null;wordTapGuard=0;
+ }else if(Math.abs(available-wordView.available)>1){
+  const wasFit=Math.abs(wordView.scale-wordView.fit)<.015,relative=wordView.scale/wordView.fit;
+  wordView.available=available;wordView.fit=Math.min(1,available/wordView.width);
+  applyWordZoom(wasFit?wordView.fit:wordView.fit*relative);
+ }
+}
+(function bindWordGestures(){
+ const v=wordViewport(),distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),center=t=>({x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2});
+ const stop=e=>{if(e.cancelable)e.preventDefault()};
+ v.addEventListener("touchstart",e=>{if(e.touches.length!==2||!wordView.node?.isConnected)return;stop(e);wordPinch={distance:Math.max(1,distance(e.touches)),scale:wordView.scale,point:center(e.touches)};wordTapGuard=performance.now()+500},{passive:false});
+ v.addEventListener("touchmove",e=>{
+  if(e.touches.length!==2||!wordView.node?.isConnected)return;
+  stop(e);if(!wordPinch)wordPinch={distance:Math.max(1,distance(e.touches)),scale:wordView.scale,point:center(e.touches)};
+  const p=center(e.touches);applyWordZoom(wordPinch.scale*distance(e.touches)/wordPinch.distance,wordPinch.point);
+  v.scrollLeft+=wordPinch.point.x-p.x;v.scrollTop+=wordPinch.point.y-p.y;wordPinch.point=p;wordTapGuard=performance.now()+500;
+ },{passive:false});
+ const finish=e=>{if(!wordPinch)return;stop(e);wordTapGuard=performance.now()+250;if(e.touches.length<2)wordPinch=null};
+ v.addEventListener("touchend",finish,{passive:false});v.addEventListener("touchcancel",finish,{passive:false});
+ v.addEventListener("click",e=>{if(performance.now()<wordTapGuard){e.preventDefault();e.stopImmediatePropagation()}},true);
+ v.addEventListener("gesturestart",e=>{if(wordView.node?.isConnected)stop(e)},{passive:false});
+ v.addEventListener("gesturechange",e=>{if(wordView.node?.isConnected)stop(e)},{passive:false});
+ if(typeof ResizeObserver==="function")new ResizeObserver(()=>{if($("editDoc").classList.contains("on"))fitWordEditor()}).observe(v);
+})();
 
 function rememberTextSelection(){
   const sel=window.getSelection();
@@ -233,7 +270,7 @@ async function openEditableDocx(file,demoValues=null,exampleId=null){
     screen("editDoc");
     configureEditorExample(exampleId);
     PersonalSignWordFields.mount(host,editorNotice,demoValues,exampleId);
-    requestAnimationFrame(fitWordEditor);
+    requestAnimationFrame(()=>fitWordEditor(true));
   }finally{prog(false)}
 }
 
@@ -250,7 +287,7 @@ async function openEditableDoc(file){
     screen("editDoc");
     configureEditorExample(null);
     PersonalSignWordFields.mount(host,editorNotice);
-    requestAnimationFrame(fitWordEditor);
+    requestAnimationFrame(()=>fitWordEditor(true));
   }finally{prog(false)}
 }
 
@@ -265,7 +302,7 @@ async function wordEditorToPdf(){
     if(S.wordType==="docx"){
       const sections=[...host.querySelectorAll("section.docx")];
       if(!sections.length)throw Error("Документ не найден.");
-      const wrapper=host.firstElementChild,oldZoom=wrapper?.style.zoom||"";
+      const wrapper=wordPaper(),oldZoom=wrapper?.style.zoom||"";
       if(wrapper)wrapper.style.zoom="1";
       if(document.fonts&&document.fonts.ready)try{await document.fonts.ready}catch(_){}
       const out=await PDFLib.PDFDocument.create();
@@ -285,7 +322,7 @@ async function wordEditorToPdf(){
     const file=S.file,format=S.format;
     host.innerHTML="";
     await openPdf(bytes,file,format);
-  }finally{if(host.childNodes.length)host.classList.add("ps-smart-active");prog(false)}
+  }finally{if(host.childNodes.length){host.classList.add("ps-smart-active");if(wordView.node?.isConnected)applyWordZoom(wordView.scale)}prog(false)}
 }
 
 async function openPdf(bytes,file,format){

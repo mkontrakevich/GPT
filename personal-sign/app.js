@@ -519,19 +519,16 @@ async function finalize(){
 
 const INSTALL_GUIDES={
  ios:{label:"iPhone и iPad",steps:[
- ["Открой Personal Sign в Safari","Если сайт открыт внутри другого приложения, открой ссылку в Safari."],
  ["Нажми «Поделиться»","Значок квадрата со стрелкой вверх. При необходимости открой меню страницы."],
  ["Выбери «На экран „Домой“»","Прокрути список действий. Если пункта нет, проверь «Редактировать действия»."],
  ["Нажми «Добавить»","Если доступен переключатель «Открыть как веб-приложение», включи его."]
  ],result:"Значок появится на экране «Домой».",note:""},
  android:{label:"Android",steps:[
- ["Открой Personal Sign в Chrome","Если сайт открыт внутри мессенджера, открой ссылку во внешнем браузере."],
  ["Открой меню браузера","Нажми три точки ⋮."],
  ["Выбери установку","Нажми «Добавить на главный экран» или «Установить приложение», если доступно."],
  ["Подтверди добавление","Нажми «Установить» или «Добавить»."]
  ],result:"Значок появится на главном экране или в списке приложений.",note:"Названия команд могут отличаться в зависимости от браузера и версии Android."},
  desktop:{label:"Компьютер · Windows, macOS, Linux",steps:[
- ["Открой Personal Sign в браузере","Для установки веб-приложения используй Chrome или Edge."],
  ["Найди команду установки","Проверь значок установки в адресной строке или меню браузера. В Edge: меню → Приложения."],
  ["Установи приложение","Выбери установку Personal Sign и подтверди действие. На macOS Safari можно использовать «Файл» → «Добавить в Dock», если доступно."],
  ["Открывай через значок","Найди приложение в меню запуска, списке приложений или Dock."]
@@ -625,7 +622,7 @@ function b64u(a){let s="";a.forEach(x=>s+=String.fromCharCode(x));return btoa(s)
 function unb64(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s=s.padEnd(Math.ceil(s.length/4)*4,"=");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open("personal-sign",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("keys"))d.createObjectStore("keys");if(!d.objectStoreNames.contains("vault"))d.createObjectStore("vault",{keyPath:"id"})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function key(){const d=await db();const old=await new Promise((ok,no)=>{const r=d.transaction("keys","readonly").objectStore("keys").get("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});if(old)return old;const p=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const jwk=await crypto.subtle.exportKey("jwk",p.publicKey);const rec={privateKey:p.privateKey,publicKeyJwk:jwk};await new Promise((ok,no)=>{const r=d.transaction("keys","readwrite").objectStore("keys").put(rec,"k");r.onsuccess=ok;r.onerror=()=>no(r.error)});return rec}
-async function mkpsig(bytes,sourceFormat,localKey=null){const h=hex(await sha(bytes)),k=localKey||await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.9.0-dev.5"}}
+async function mkpsig(bytes,sourceFormat,localKey=null){const h=hex(await sha(bytes)),k=localKey||await key(),m=new TextEncoder().encode("PERSONAL-SIGN-1\n"+h),sg=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.privateKey,m));return{format:"PERSONAL-SIGN-1",documentSha256:h,signedAt:new Date().toISOString(),algorithm:"ECDSA-P256-SHA256",publicKeyJwk:k.publicKeyJwk,signatureBase64Url:b64u(sg),sourceFormat,appVersion:"2.9.0-dev.6"}}
 async function saveLocalProof(proof){
  const d=await db();await new Promise((ok,no)=>{const tx=d.transaction("keys","readwrite");tx.objectStore("keys").put(proof,"proof:"+proof.documentSha256);tx.oncomplete=ok;tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error||Error("Local proof transaction aborted"))});
 }

@@ -17,7 +17,11 @@ function structuredAnalyze(blocks, fallback) {
   for(let i=0;i<lines.length;i++){
     const b=lines[i],t=b.text, next=lines[i+1], nextText=next&&next.page===b.page?compact(next.text):"";
     const blank=/^\s*(_{2,})\s*$/u.exec(t);
-    if(blank&&/^\(\s*(?:фио(?: родителя)?|ф\.\s*и\.\s*о\.)\s*\)$/iu.test(nextText)){
+    if(blank&&/^\(\s*наименование школы\s*\)$/iu.test(nextText)){
+      const a=t.indexOf(blank[1]);add("school-name","text","text-input","Наименование школы",[anchors(b,a,a+blank[1].length)],{stylePolicy:"inherit",keepLine:true});
+    }else if(blank&&/^\(\s*фио директора\s*\)$/iu.test(nextText)){
+      const a=t.indexOf(blank[1]);add("director-name","name","name-input","ФИО директора (в дательном падеже)",[anchors(b,a,a+blank[1].length)],{stylePolicy:"inherit",keepLine:true});
+    }else if(blank&&/^\(\s*(?:фио(?: родителя)?|ф\.\s*и\.\s*о\.)\s*\)$/iu.test(nextText)){
       const a=t.indexOf(blank[1]);add("parent-name","name","name-input","ФИО родителя",[anchors(b,a,a+blank[1].length)],{stylePolicy:"inherit",keepLine:true});
       parent=fields.at(-1)?.id??null;
     }else if(blank&&/^\(\s*(?:контактный\s+)?телефон\s*\)$/iu.test(nextText)){

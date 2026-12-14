@@ -52,6 +52,46 @@ async function create(id,demo=false){
  const bytes=await zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
  return new File([bytes],demo?"ОБРАЗЕЦ — "+template.filename:template.filename,{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
 }
-const api=Object.freeze({catalog,create,documentXml,demoValues});
+
+function exampleText(role){
+ const v=demoValues[role];if(!v)return role==="signature"?"Собственноручная подпись родителя":"";
+ const date=s=>s.split("-").reverse().join(".");
+ if(role==="absence-period")return "с "+date(v[0])+" по "+date(v[1]);
+ if(role==="document-date"){const [y,m,d]=v[0].split("-");return "«"+d+"» "+["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"][Number(m)-1]+" "+y+" г.";}
+ if(role==="school-class")return v[0]+" «"+v[1]+"»";
+ return v[0];
+}
+function exampleRows(id,analyzer=root.PersonalSignDocumentAnalyzer){
+ const template=catalog.find(t=>t.id===id);if(!template||!analyzer)throw Error("Образец недоступен");
+ const blocks=template.rows.map(([text],i)=>({id:"ex"+i,page:1,text}));
+ const fields=analyzer.analyze(blocks).fields;
+ const edits=new Map();
+ for(const f of fields){
+  const v=demoValues[f.role];if(!v||f.type==="signature")continue;
+  const replacements=f.selectionAction==="linked-replace"?f.replacements[v[0]]:f.type==="class"?v:[exampleText(f.role)];
+  for(const [i,a] of (f.anchors||[{blockId:f.blockId,...f.anchor}]).entries()){
+   const group=edits.get(a.blockId)||[];group.push({start:a.start,end:a.end,value:replacements[i]});edits.set(a.blockId,group);
+  }
+ }
+ return template.rows.map(([text,align,caption],i)=>{
+  let result=text;for(const e of (edits.get("ex"+i)||[]).sort((a,b)=>b.start-a.start))result=result.slice(0,e.start)+e.value+result.slice(e.end);
+  return [result,align,caption];
+ });
+}
+function renderExample(id,activeRole=null){
+ const paper=document.createElement("div");paper.className="ps-example-paper";paper.setAttribute("aria-label","Заполненный образец с вымышленными данными");
+ const stamp=document.createElement("div");stamp.className="ps-example-stamp";stamp.textContent="ОБРАЗЕЦ — НЕ ДЛЯ ОТПРАВКИ";paper.append(stamp);
+ for(const [text,align,caption] of exampleRows(id)){
+  const p=document.createElement("p");p.style.textAlign=align==="both"?"justify":align;
+  if(caption)p.classList.add("ps-example-caption");
+  const hint=activeRole?exampleText(activeRole):"";
+  if(hint&&text.includes(hint)){const at=text.indexOf(hint);p.append(document.createTextNode(text.slice(0,at)));const mark=document.createElement("mark");mark.textContent=hint;p.append(mark,document.createTextNode(text.slice(at+hint.length)));}
+  else p.textContent=text||"\u00a0";
+  paper.append(p);
+ }
+ return paper;
+}
+
+const api=Object.freeze({catalog,create,documentXml,demoValues,exampleText,exampleRows,renderExample});
 if(typeof module==="object"&&module.exports)module.exports=api;else root.PersonalSignTemplates=api;
 })(globalThis);

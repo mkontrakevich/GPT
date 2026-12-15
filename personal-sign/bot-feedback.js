@@ -80,7 +80,7 @@ export async function handlePersonalSignFeedback({env,id,text,message,callback,s
  }
  if(start){
   await store.psFeedback("begin",key,null);
-  const prompt=await send(TITLE+"\n\nОтветьте на это сообщение одним текстом (до 1500 символов): что удобно, что не работает или что стоит улучшить.\n\nОтзыв поступит разработчику. Не указывайте имена, телефоны, данные детей и документы.\n\n<a href=\""+link+"\">Отписаться от бота</a>",{parse_mode:"HTML",reply_markup:{force_reply:true,input_field_placeholder:"Отзыв о Personal Sign",selective:true}});
+  const prompt=await send(TITLE+"\n\nОтветьте на это сообщение одним текстом (до 1500 символов): что удобно, что не работает или что стоит улучшить.\n\nОтзыв поступит разработчику. Не указывайте имена, телефоны, данные детей и документы.\n\n<a href=\""+link+"\">Отписаться от бота</a>",{parse_mode:"HTML",reply_markup:{force_reply:true,input_field_placeholder:"Отзыв о Personal Sign",selective:false}});
   if(!Number.isSafeInteger(prompt?.message_id))throw Error("FEEDBACK_PROMPT_FAILED");
   const state=await store.psFeedback("attach",key,prompt.message_id);
   if(!state?.ok)throw Error("FEEDBACK_SESSION_FAILED");
@@ -92,11 +92,10 @@ export async function handlePersonalSignFeedback({env,id,text,message,callback,s
   await send(a.ok?"Отзыв сохранён. Спасибо.":"Сценарий отзыва закрыт или истёк. Новый отзыв: /feedback.",{reply_markup:{inline_keyboard:[[{text:"Personal Sign",url:"https://personal-sign.kontrakevich.workers.dev/"}],[{text:"Отписаться от бота",url:link}]]}});
   return true;
  }
- if(resume){await store.psFeedback("resume",key,null);return false}
+ if(resume){try{await store.psFeedback("resume",key,null)}catch{}return false}
  // Preserve the existing bot's explicit commands and navigation. After opt-out, suppress its ordinary fallback replies.
  if(message&&!text.startsWith("/")&&!["Новогодняя фотостудия","Новогодняя фотостудия 6-А","Получить код","Personal Sign"].includes(text)){
-  const s=await store.psFeedback("status",key,null);
-  if(s?.stopped)return true;
+  try{const s=await store.psFeedback("status",key,null);if(s?.stopped)return true}catch{}
  }
  return false;
 }

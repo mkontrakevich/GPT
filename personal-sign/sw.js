@@ -1,6 +1,6 @@
 const CACHE="personal-sign-2.9.0-dev.8-feedback2";
 const APP=[
-"./usage.js?v=2","./rating.js?v=4",
+"./usage.js?v=4","./rating.js?v=4",
 "./","./index.html","./app.js?v=2.9.0-dev.8-r2","./manifest.webmanifest","./icon.svg","./favicon.ico","./apple-touch-icon.png","./help/how-to-use.webp","./help/add-to-home-screen.webp",
 "./pdf-seal.js?v=1","./document-analyzer.js","./word-fields.js?v=3","./templates.js?v=3",
 "./vendor/jszip-3.10.1.min.js",

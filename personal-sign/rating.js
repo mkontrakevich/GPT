@@ -27,8 +27,8 @@ function open(modeNext){
  mode=modeNext;status.textContent="";
  const s=read(),rate=mode==="rate",voted=s?.status==="voted",pending=s?.status==="pending";
  selected=voted||pending?s.stars:0;
- title.textContent=rate?"Как тебе Personal Sign?":"Рейтинг Personal Sign";
- desc.textContent=voted?"Твоя оценка: "+s.stars+" из 5.":pending?"Твоя оценка ожидает отправки.":"Выбери от одной до пяти звёзд.";
+ title.textContent="Рейтинг Personal Sign";
+ desc.textContent=pending?"Оценка ожидает отправки.":"";desc.hidden=!pending;
  stars.hidden=false;submit.textContent="Понятно";
  renderStars();dialog.showModal();refresh();
 }
@@ -49,7 +49,7 @@ async function sendPending(closeAfter=false){
   const d=await request("POST",{token:s.token,stars:s.stars});
   if(!Number.isInteger(d.yourRating)||d.yourRating<1||d.yourRating>5)throw Error("rating");
   ++summarySeq;paint(d);save({status:"voted",token:s.token,stars:d.yourRating});
-  mode="view";selected=d.yourRating;title.textContent="Спасибо за оценку";desc.textContent="Твоя оценка: "+d.yourRating+" из 5.";stars.hidden=false;status.textContent="";if(closeAfter&&dialog.open)dialog.close();
+  mode="view";selected=d.yourRating;title.textContent="Рейтинг Personal Sign";desc.textContent="";desc.hidden=true;stars.hidden=false;status.textContent="";if(closeAfter&&dialog.open)dialog.close();
  }catch(_){status.textContent="Оценка сохранена на устройстве. Отправим при следующем подключении.";}
  finally{busy=false;renderStars()}
 }

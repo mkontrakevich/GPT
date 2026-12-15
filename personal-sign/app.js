@@ -76,7 +76,8 @@ function applyWordZoom(scale,point=null){
  const before=node.getBoundingClientRect(),old=wordView.scale||1;
  const anchor=point?{x:(point.x-before.left)/old,y:(point.y-before.top)/old}:null;
  const next=Math.max(wordView.fit,Math.min(3,scale));
- const scaledWidth=wordView.width*next,scaledHeight=node.offsetHeight*next;
+ wordView.height=node.offsetHeight;
+ const scaledWidth=wordView.width*next,scaledHeight=wordView.height*next;
  host.style.width=Math.max(wordView.available,Math.ceil(scaledWidth))+"px";
  host.style.height=Math.ceil(scaledHeight)+"px";
  node.style.position="absolute";node.style.top="0";node.style.left=Math.max(0,(wordView.available-scaledWidth)/2)+"px";
@@ -309,7 +310,7 @@ async function wordEditorToPdf(){
   hideWordKeyboard(false);window.getSelection()?.removeAllRanges();savedTextRange=null;
   host.classList.remove("ps-smart-active");
   prog(true,"Готовим PDF","Сохраняем ваши исправления");
-  const paper=wordPaper();if(paper)paper.style.transform="none";
+  const paper=wordPaper();if(paper)paper.style.transform="none";host.style.overflow="visible";
   try{
     let bytes;
     if(S.wordType==="docx"){
@@ -334,7 +335,7 @@ async function wordEditorToPdf(){
     const file=S.file,format=S.format;
     host.innerHTML="";
     await openPdf(bytes,file,format);
-  }finally{if(host.childNodes.length){host.classList.add("ps-smart-active");if(wordView.node?.isConnected)applyWordZoom(wordView.scale)}prog(false)}
+  }finally{host.style.overflow="";if(host.childNodes.length){host.classList.add("ps-smart-active");if(wordView.node?.isConnected)applyWordZoom(wordView.scale)}prog(false)}
 }
 
 async function openPdf(bytes,file,format){

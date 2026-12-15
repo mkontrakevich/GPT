@@ -9,7 +9,7 @@ const read=()=>{try{return JSON.parse(localStorage.getItem(STORE)||"null")}catch
 const save=s=>{memoryState=s;try{localStorage.setItem(STORE,JSON.stringify(s));return true}catch(_){storageOK=false;return false}};
 const request=async(method="GET",body)=>{const r=await fetch(method==="GET"?"/api/rating/summary":"/api/rating/vote",{method,credentials:"omit",cache:"no-store",...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});if(!r.ok)throw Error("rating");const d=await r.json();if(!Number.isSafeInteger(d.count)||d.count<0||(d.count===0?d.average!==null:(!Number.isFinite(d.average)||d.average<1||d.average>5)))throw Error("rating");return d};
 function paint(d){
- const average=d.count?d.average.toFixed(2).replace(".",","):"—";
+ const average=d.count?d.average.toFixed(1):"—";
  $("ratingAverage").textContent=average;
  $("ratingCount").textContent=d.count?d.count.toLocaleString("ru-RU")+" · оценок":"Пока нет оценок";
  $("ratingNumber").textContent=average;

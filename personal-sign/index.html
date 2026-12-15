@@ -303,6 +303,19 @@ body{background:linear-gradient(180deg,#f9f8fe,#f8f7fd 65%,#f2effa)}
 #docEditor{width:100%;min-width:100%;min-height:0}
 #docEditor .docx-wrapper{margin:0 auto!important;flex-shrink:0}
 #docEditor .legacy{flex-shrink:0}
+
+/* Paper layout is immutable; only its visual transform changes. */
+#editDoc{grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"heading" "tools" "paper" "status" "actions";min-width:0}
+#editDoc>.stage-head{grid-area:heading}
+#editDoc>.edit-viewbar{grid-area:tools}
+#editDoc>.editor-wrap{grid-area:paper;min-width:0;min-height:0;overflow:auto;touch-action:pan-x pan-y}
+#editDoc>#editorStatus{grid-area:status;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#editDoc>.edit-footer{grid-area:actions;min-width:0}
+#docEditor{position:relative;display:block;width:100%;min-width:0;min-height:0;max-width:none;margin:0 auto;-webkit-text-size-adjust:none;text-size-adjust:none}
+#docEditor .docx-wrapper{display:block!important;max-width:none!important;margin:0!important;padding:0!important}
+#docEditor section.docx{flex:none!important;max-width:none!important}
+#docEditor .docx-wrapper,#docEditor .legacy{transform-origin:0 0;-webkit-text-size-adjust:none;text-size-adjust:none}
+#docEditor .ps-smart-field{box-decoration-break:clone;-webkit-box-decoration-break:clone}
 </style>
 </head>
 <body>
@@ -437,7 +450,7 @@ body{background:linear-gradient(180deg,#f9f8fe,#f8f7fd 65%,#f2effa)}
 <script src="./word-fields.js?v=3"></script>
 <script src="./templates.js?v=3"></script>
 <script src="./pdf-seal.js?v=1"></script>
-<script src="./app.js?v=2.9.0-dev.8-r2"></script>
+<script src="./app.js?v=2.9.0-dev.8-paperfit1"></script>
 <script src="./usage.js?v=5"></script>
 <script src="./rating.js?v=5"></script>
 </body>

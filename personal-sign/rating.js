@@ -1,8 +1,8 @@
 /* Optional rating from the header or once after signing; separate token created only when voting. */
 (function(){
 "use strict";
-const $=id=>document.getElementById(id),dialog=$("ratingDialog"),badge=$("ratingBadge"),stars=$("ratingStars"),submit=$("ratingSubmit"),skip=$("ratingSkip"),title=$("ratingTitle"),desc=$("ratingDescription"),status=$("ratingStatus");
-if(!dialog||!badge||!stars||!submit||!skip||!title||!desc||!status)return;
+const $=id=>document.getElementById(id),dialog=$("ratingDialog"),badge=$("ratingBadge"),stars=$("ratingStars"),submit=$("ratingSubmit"),title=$("ratingTitle"),desc=$("ratingDescription"),status=$("ratingStatus");
+if(!dialog||!badge||!stars||!submit||!title||!desc||!status)return;
 const STORE="personal-sign-rating-v1";
 let selected=0,busy=false,mode="view",summarySeq=0,memoryState=null,storageOK=true;
 const read=()=>{try{return JSON.parse(localStorage.getItem(STORE)||"null")}catch(_){storageOK=false;return memoryState}};
@@ -20,7 +20,7 @@ function renderStars(){
  for(const b of stars.querySelectorAll("button")){
   const n=Number(b.dataset.rating);b.classList.toggle("selected",n<=selected);b.setAttribute("aria-pressed",String(n===selected));b.disabled=busy||locked||pending;
  }
- submit.hidden=locked;submit.disabled=busy||!selected||locked;
+ submit.hidden=false;submit.disabled=busy;
 }
 function open(modeNext){
  if(dialog.open)return;
@@ -29,8 +29,7 @@ function open(modeNext){
  selected=voted||pending?s.stars:0;
  title.textContent=rate?"Как тебе Personal Sign?":"Рейтинг Personal Sign";
  desc.textContent=voted?"Твоя оценка: "+s.stars+" из 5.":pending?"Твоя оценка ожидает отправки.":"Выбери от одной до пяти звёзд.";
- stars.hidden=false;submit.hidden=voted;submit.textContent=pending?"Повторить отправку":"Оценить";
- skip.textContent=rate&&!voted?"Не сейчас":"Закрыть";
+ stars.hidden=false;submit.textContent="Понятно";
  renderStars();dialog.showModal();refresh();
 }
 function homeEntered(){
@@ -43,20 +42,27 @@ function homeEntered(){
 function signed(){
  if(!read()&&storageOK)save({status:"eligible"});
 }
-async function sendPending(){
+async function sendPending(closeAfter=false){
  const s=read();if(busy||s?.status!=="pending")return;
- busy=true;renderStars();skip.disabled=true;status.textContent="Сохраняем оценку…";
+ busy=true;renderStars();status.textContent="Сохраняем оценку…";
  try{
   const d=await request("POST",{token:s.token,stars:s.stars});
   if(!Number.isInteger(d.yourRating)||d.yourRating<1||d.yourRating>5)throw Error("rating");
   ++summarySeq;paint(d);save({status:"voted",token:s.token,stars:d.yourRating});
-  mode="view";selected=d.yourRating;title.textContent="Спасибо за оценку";desc.textContent="Твоя оценка: "+d.yourRating+" из 5.";stars.hidden=false;submit.hidden=true;skip.textContent="Закрыть";status.textContent="";
- }catch(_){status.textContent="Оценка сохранена на устройстве. Отправим при следующем подключении.";if(dialog.open){submit.hidden=false;submit.textContent="Повторить отправку"}}
- finally{busy=false;skip.disabled=false;renderStars()}
+  mode="view";selected=d.yourRating;title.textContent="Спасибо за оценку";desc.textContent="Твоя оценка: "+d.yourRating+" из 5.";stars.hidden=false;status.textContent="";if(closeAfter&&dialog.open)dialog.close();
+ }catch(_){status.textContent="Оценка сохранена на устройстве. Отправим при следующем подключении.";}
+ finally{busy=false;renderStars()}
 }
 for(const b of stars.querySelectorAll("button"))b.onclick=()=>{if(busy||["pending","voted"].includes(read()?.status))return;selected=Number(b.dataset.rating);renderStars()};
-submit.onclick=()=>{if(busy||!selected)return;const s=read();if(s?.status==="pending"){sendPending();return}if(s?.status==="voted")return;const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");if(!save({status:"pending",token,stars:selected})){status.textContent="Не удалось сохранить оценку на устройстве.";return}sendPending()};
-skip.onclick=()=>{if(!busy)dialog.close()};
+submit.onclick=()=>{
+ if(busy)return;
+ const s=read();
+ if(s?.status==="voted"||!selected){dialog.close();return}
+ if(s?.status==="pending"){sendPending(true);return}
+ const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
+ if(!save({status:"pending",token,stars:selected})){status.textContent="Не удалось сохранить оценку на устройстве.";return}
+ sendPending(true);
+};
 dialog.addEventListener("cancel",e=>{if(busy)e.preventDefault()});
 badge.onclick=()=>open("view");
 window.PersonalSignRating=Object.freeze({signed,homeEntered});

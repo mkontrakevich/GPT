@@ -139,8 +139,23 @@ function mount(host, notice, demoValues=null, exampleId=null){
       if(exampleId&&sample&&f.role){
         const hint=sample.exampleText(f.role);
         if(hint){
-          const help=document.createElement("div");help.className="ps-field-example";
-          const title=document.createElement("small");title.textContent="Пример заполнения";
+          const exampleValues=sample.demoValues?.[f.role];
+          const canApply=Array.isArray(exampleValues)&&exampleValues.length===controls.length&&exampleValues.every(v=>typeof v==="string"&&v.length);
+          const help=document.createElement(canApply?"button":"div");help.className="ps-field-example";
+          if(canApply){
+            help.type="button";help.classList.add("ps-field-example-action");
+            help.setAttribute("aria-label","Использовать пример: "+hint);
+            help.addEventListener("click",()=>{
+              const previous=controls.map(c=>c.value);
+              controls.forEach((c,i)=>{c.value=exampleValues[i];c.setCustomValidity("")});
+              if(controls.some(c=>!c.checkValidity())||(f.type==="period"&&controls[1].value<controls[0].value)){
+                controls.forEach((c,i)=>{c.value=previous[i]});return;
+              }
+              applyValues(entry,controls.map(c=>c.value.trim()));
+              report();dialog.close();
+            });
+          }
+          const title=document.createElement("small");title.textContent=canApply?"Пример заполнения · нажмите для подстановки":"Пример заполнения";
           const value=document.createElement("strong");value.textContent=hint;help.append(title,value);
           if(f.role==="student-name"){const note=document.createElement("small");note.textContent="ФИО ученика в дательном падеже";help.append(note);}
           if(f.role==="director-name"){const note=document.createElement("small");note.textContent="ФИО директора в дательном падеже";help.append(note);}

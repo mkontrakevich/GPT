@@ -1,11 +1,17 @@
-// Optional, pseudonymous installation counter. No document, key, IP or device metadata stored.
+// Anonymous aggregate counter. New visits have no individual server record. Legacy voluntary registration remains for old clients.
 export async function usageRequest(req,db){
  const u=new URL(req.url),path=u.pathname;
  if(!path.startsWith("/api/usage/"))return null;
  const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
  try{
-  const total=async()=>Number((await db.prepare("SELECT COUNT(*) AS count FROM installations").first()).count);
+  const total=async()=>Number((await db.prepare("SELECT (SELECT total FROM aggregate_visits WHERE singleton=1)+(SELECT COUNT(*) FROM installations) AS count").first()).count);
   if(path==="/api/usage/count"&&req.method==="GET"&&!u.search)return json({count:await total()});
+  if(path==="/api/usage/visit"&&req.method==="POST"&&!u.search){
+   if(req.headers.get("Origin")!==u.origin||req.headers.get("Sec-Fetch-Site")==="cross-site"||req.body!==null)return json({error:"invalid_request"},403);
+   if(req.headers.get("Sec-GPC")==="1"||req.headers.get("DNT")==="1")return json({count:await total()});
+   await db.prepare("UPDATE aggregate_visits SET total=total+1 WHERE singleton=1").run();
+   return json({count:await total()});
+  }
   if(path!=="/api/usage/installation"||!["POST","DELETE"].includes(req.method)||u.search)return json({error:"unsupported"},405);
   if(req.headers.get("Origin")!==u.origin||!(req.headers.get("Content-Type")||"").startsWith("application/json"))return json({error:"origin_or_type"},403);
   const reader=req.body?.getReader();if(!reader)return json({error:"body"},400);

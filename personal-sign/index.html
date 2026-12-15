@@ -253,7 +253,7 @@ body{background:linear-gradient(180deg,#f9f8fe,#f8f7fd 65%,#f2effa)}
 .ps-header{grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
 .ps-usage-badge{display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 8px;border:1px solid #e4dcef;border-radius:12px;background:#fff;color:#5d4391;text-align:right;cursor:pointer;white-space:nowrap;justify-self:end}
 .ps-usage-badge span{display:grid;line-height:1.05;gap:3px}
-.ps-usage-badge b{font-size:15px;font-variant-numeric:tabular-nums}
+.ps-header .ps-usage-badge b{font-family:inherit;font-size:15px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:normal}
 .ps-usage-badge small{font-size:10px;color:#77718a}
 .ps-usage-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin:6px 0 12px;border:1px solid #e6e1f3;border-radius:13px;background:#f4f1fb;color:#33284b}
 .ps-usage-panel[hidden],.ps-usage-panel [hidden]{display:none!important}
@@ -287,7 +287,7 @@ body{background:linear-gradient(180deg,#f9f8fe,#f8f7fd 65%,#f2effa)}
 .ps-rating-actions button{min-height:44px}
 .ps-review-link{display:block;padding:9px 5px 5px;color:#6842ad;font-size:14px;font-weight:650;text-align:center;text-decoration:underline;text-underline-offset:3px;line-height:1.4}.ps-review-link:focus-visible{outline:2px solid #6842ad;outline-offset:3px;border-radius:4px}
 
-@media(max-width:650px){.ps-header{gap:5px}.ps-rating-badge{padding:4px 5px}.ps-rating-badge svg{width:14px}.ps-rating-badge b{font-size:13px}.ps-rating-badge small{font-size:9px}.ps-brand{min-width:0}}
+@media(max-width:650px){.ps-header{gap:5px}.ps-rating-badge{padding:4px 5px}.ps-rating-badge svg{width:14px}.ps-rating-badge small{font-size:9px}.ps-brand{min-width:0}}
 @media(max-width:360px){.ps-header .ps-brand b{font-size:12px}.ps-header .ps-mark{flex-shrink:0}.ps-rating-badge small{display:none}}
 /* Neutral cumulative counter; no live-presence indicator and no home-page prompt. */
 .ps-count-badge{cursor:default;min-width:44px;min-height:40px;gap:5px;align-items:center;justify-content:center;padding:4px 8px;box-sizing:border-box}

@@ -7,7 +7,9 @@ export async function usageRequest(req,db){
   const total=async()=>Number((await db.prepare("SELECT (SELECT total FROM aggregate_visits WHERE singleton=1)+(SELECT COUNT(*) FROM installations) AS count").first()).count);
   if(path==="/api/usage/count"&&req.method==="GET"&&!u.search)return json({count:await total()});
   if(path==="/api/usage/visit"&&req.method==="POST"&&!u.search){
-   if(req.headers.get("Origin")!==u.origin||req.headers.get("Sec-Fetch-Site")==="cross-site"||req.body!==null)return json({error:"invalid_request"},403);
+   if(req.headers.get("Origin")!==u.origin||req.headers.get("Sec-Fetch-Site")==="cross-site")return json({error:"invalid_origin"},403);
+   // Cloudflare may represent a bodyless POST as an empty readable stream.
+   if(req.body){const reader=req.body.getReader();while(true){const {done,value}=await reader.read();if(done)break;if(value?.length){await reader.cancel();return json({error:"unexpected_body"},400)}}}
    if(req.headers.get("Sec-GPC")==="1"||req.headers.get("DNT")==="1")return json({count:await total()});
    await db.prepare("UPDATE aggregate_visits SET total=total+1 WHERE singleton=1").run();
    return json({count:await total()});

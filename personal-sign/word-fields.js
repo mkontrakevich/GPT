@@ -151,14 +151,14 @@ function mount(host, notice, demoValues=null, exampleId=null){
               if(controls.some(c=>!c.checkValidity())||(f.type==="period"&&controls[1].value<controls[0].value)){
                 controls.forEach((c,i)=>{c.value=previous[i]});return;
               }
-              applyValues(entry,controls.map(c=>c.value.trim()));
-              report();dialog.close();
+              // Copy into the editable controls only. Commit on explicit form submission.
+              controls.forEach(c=>c.dispatchEvent(new Event("input",{bubbles:true})));
             });
           }
-          const title=document.createElement("small");title.textContent=canApply?"Пример заполнения · нажмите для подстановки":"Пример заполнения";
+          const title=document.createElement("small");title.textContent=canApply?"Пример заполнения · нажмите, чтобы скопировать":"Пример заполнения";
           const value=document.createElement("strong");value.textContent=hint;help.append(title,value);
           if(f.role==="student-name"){const note=document.createElement("small");note.textContent="ФИО ученика в дательном падеже";help.append(note);}
-          if(f.role==="director-name"){const note=document.createElement("small");note.textContent="ФИО директора в дательном падеже";help.append(note);}
+          
           form.append(help);
         }
         const details=document.createElement("details");details.className="ps-example-details";

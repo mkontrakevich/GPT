@@ -1,8 +1,8 @@
-const CACHE="personal-sign-2.9.0-dev.8-paperfit2";
+const CACHE="personal-sign-2.9.0-dev.8-exampleedit1";
 const APP=[
 "./usage.js?v=5","./rating.js?v=5",
 "./","./index.html","./app.js?v=2.9.0-dev.8-paperfit2","./manifest.webmanifest","./icon.svg","./favicon.ico","./apple-touch-icon.png","./help/how-to-use.webp","./help/add-to-home-screen.webp",
-"./pdf-seal.js?v=1","./document-analyzer.js","./word-fields.js?v=4","./templates.js?v=3",
+"./pdf-seal.js?v=1","./document-analyzer.js","./word-fields.js?v=5","./templates.js?v=3",
 "./vendor/jszip-3.10.1.min.js",
 "./vendor/docx-preview-0.4.1.min.js",
 "./vendor/html2canvas-1.4.1.min.js",

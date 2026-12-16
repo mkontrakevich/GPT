@@ -747,5 +747,20 @@ $("saveVault").onclick=async()=>{doneBusy(true);try{$("vaultSaveStatus").textCon
 document.addEventListener("visibilitychange",()=>{if(document.hidden)lockVault()});
 window.addEventListener("pagehide",lockVault);
 
-if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+if("serviceWorker"in navigator){
+ const service=navigator.serviceWorker;
+ let registration=null,hadController=!!service.controller,reloading=false;
+ const update=()=>{if(registration&&navigator.onLine!==false)registration.update().catch(()=>{})};
+ service.addEventListener("controllerchange",()=>{
+  const changed=hadController;hadController=!!service.controller;
+  // Never reload an in-progress document or an open dialog.
+  if(changed&&!reloading&&$("home").classList.contains("on")&&!S.file&&!$("progress").classList.contains("on")&&!document.querySelector("dialog[open]")&&navigator.onLine!==false){
+   reloading=true;location.reload();
+  }
+ });
+ const register=async()=>{try{registration=await service.register("./sw.js",{updateViaCache:"none"});update()}catch(_){}};
+ if(document.readyState==="complete")register();else window.addEventListener("load",register,{once:true});
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)update()});
+ window.addEventListener("pageshow",update);
+}
 })();

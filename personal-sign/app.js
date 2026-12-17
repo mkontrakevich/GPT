@@ -65,12 +65,12 @@ async function htmlCanvasToPdf(node){
 
 function esc(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
 
-let wordView={node:null,width:0,height:0,pageHeight:0,fit:1,scale:1,available:0,availableHeight:0},wordPinch=null,wordTapGuard=0;
+let wordView={node:null,width:0,height:0,pageHeight:0,fit:1,scale:1,available:0,availableHeight:0,windowWidth:0},wordPinch=null,wordTapGuard=0,wordResizeTimer=0,wordExporting=false;
 const wordHost=()=>$("docEditor"),wordViewport=()=>wordHost().parentElement;
 function wordPaper(){return wordHost().querySelector(".docx-wrapper")||wordHost().querySelector(".legacy")}
 function wordAvailable(){const v=wordViewport(),s=getComputedStyle(v);return Math.max(1,v.clientWidth-parseFloat(s.paddingLeft||0)-parseFloat(s.paddingRight||0))}
 function wordAvailableHeight(){const v=wordViewport(),s=getComputedStyle(v);return Math.max(1,v.clientHeight-parseFloat(s.paddingTop||0)-parseFloat(s.paddingBottom||0))}
-function wordFit(w,h,available,availableHeight){return Math.min(1,available/Math.max(1,w),availableHeight/Math.max(1,h))}
+function wordFit(w,h,available,availableHeight){return Math.min(1,Math.max(1,available-2)/Math.max(1,w),Math.max(1,availableHeight-2)/Math.max(1,h))}
 function applyWordZoom(scale,point=null){
  const v=wordViewport(),host=wordHost(),node=wordView.node;if(!node||!node.isConnected)return;
  const before=node.getBoundingClientRect(),old=wordView.scale||1;
@@ -86,27 +86,41 @@ function applyWordZoom(scale,point=null){
  if(anchor){const after=node.getBoundingClientRect();v.scrollLeft+=after.left+anchor.x*next-point.x;v.scrollTop+=after.top+anchor.y*next-point.y}
 }
 function fitWordEditor(reset=false){
- const host=wordHost(),node=wordPaper(),v=wordViewport();if(!node||!v.clientWidth||!v.clientHeight)return;
- const available=wordAvailable(),availableHeight=wordAvailableHeight(),fresh=wordView.node!==node;
- if(fresh||reset===true){
-  node.style.zoom="";node.style.transform="none";node.style.position="relative";node.style.left="0";node.style.top="0";
-  node.style.width=node.classList.contains("legacy")?"794px":"max-content";
-  host.style.width="100%";host.style.height="auto";
-  const pages=[...host.querySelectorAll("section.docx")];
-  const natural=Math.max(1,...(pages.length?pages:[node]).map(p=>p.offsetWidth||p.getBoundingClientRect().width));
-  node.style.width=natural+"px";
-  const pageHeight=(pages[0]||node).offsetHeight;
-  const fit=wordFit(natural,pageHeight,available,availableHeight);
-  wordView={node,width:natural,height:node.offsetHeight,pageHeight,fit,scale:1,available,availableHeight};
-  applyWordZoom(fit);v.scrollLeft=0;v.scrollTop=0;wordPinch=null;wordTapGuard=0;
- }else if(Math.abs(available-wordView.available)>1||Math.abs(availableHeight-wordView.availableHeight)>1){
+ const host=wordHost(),node=wordPaper(),v=wordViewport();if(!node||!v.clientWidth||!v.clientHeight||wordExporting)return;
+ const fresh=wordView.node!==node;
+ // Fit once. A changed layout height, a scrollbar or keyboard must never trigger auto zoom.
+ if(!fresh&&!reset)return;
+ const available=wordAvailable(),availableHeight=wordAvailableHeight();
+ node.style.zoom="";node.style.transform="none";node.style.position="relative";node.style.left="0";node.style.top="0";
+ node.style.width=node.classList.contains("legacy")?"794px":"max-content";
+ host.style.width="100%";host.style.height="auto";
+ const pages=[...host.querySelectorAll("section.docx")];
+ const natural=Math.max(1,...(pages.length?pages:[node]).map(p=>p.offsetWidth||p.getBoundingClientRect().width));
+ node.style.width=natural+"px";
+ const pageHeight=pages.length>1?pages[0].offsetHeight:node.offsetHeight;
+ const fit=wordFit(natural,pageHeight,available,availableHeight);
+ wordView={node,width:natural,height:node.offsetHeight,pageHeight,fit,scale:1,available,availableHeight,windowWidth:window.innerWidth};
+ applyWordZoom(fit);v.scrollLeft=0;v.scrollTop=0;wordPinch=null;wordTapGuard=0;
+}
+function scheduleWordWidthFit(){
+ clearTimeout(wordResizeTimer);
+ wordResizeTimer=setTimeout(()=>{
+  if(!$("editDoc").classList.contains("on")||!wordView.node?.isConnected||wordExporting||wordPinch||document.querySelector("dialog.ps-smart-dialog[open]")||Math.abs(window.innerWidth-wordView.windowWidth)<24)return;
+  // A real window-width change (including device rotation) can refit once, after settling.
+  const available=wordAvailable(),availableHeight=wordAvailableHeight();
   const wasFit=Math.abs(wordView.scale-wordView.fit)<.015,relative=wordView.scale/wordView.fit;
-  wordView.available=available;wordView.availableHeight=availableHeight;
+  wordView.available=available;wordView.availableHeight=availableHeight;wordView.windowWidth=window.innerWidth;
   wordView.fit=wordFit(wordView.width,wordView.pageHeight,available,availableHeight);
   applyWordZoom(wasFit?wordView.fit:wordView.fit*relative);
- }else if(node.offsetHeight!==wordView.height){
-  wordView.height=node.offsetHeight;applyWordZoom(wordView.scale);
- }
+ },220);
+}
+async function initializeWordView(){
+ const host=wordHost(),node=wordPaper();
+ try{
+  if(document.fonts?.ready)await document.fonts.ready;
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  if(node&&node===wordPaper())fitWordEditor(true);
+ }finally{host.style.visibility=""}
 }
 (function bindWordGestures(){
  const v=wordViewport(),distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),center=t=>({x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2});
@@ -123,7 +137,16 @@ function fitWordEditor(reset=false){
  v.addEventListener("click",e=>{if(performance.now()<wordTapGuard){e.preventDefault();e.stopImmediatePropagation()}},true);
  v.addEventListener("gesturestart",e=>{if(wordView.node?.isConnected)stop(e)},{passive:false});
  v.addEventListener("gesturechange",e=>{if(wordView.node?.isConnected)stop(e)},{passive:false});
- if(typeof ResizeObserver==="function")new ResizeObserver(()=>{if($("editDoc").classList.contains("on"))fitWordEditor()}).observe(v);
+ // Content changes only update the scroll extent, never the fit or transform.
+ if(typeof ResizeObserver==="function"){
+  const extent=new ResizeObserver(()=>{
+   if(wordExporting||!wordView.node?.isConnected||!$("editDoc").classList.contains("on"))return;
+   const height=wordView.node.offsetHeight;
+   if(height===wordView.height)return;
+   wordView.height=height;wordHost().style.height=Math.ceil(height*wordView.scale)+"px";
+  });
+  new MutationObserver(()=>{const node=wordPaper();extent.disconnect();if(node)extent.observe(node)}).observe(wordHost(),{childList:true});
+ }
 })();
 
 function rememberTextSelection(){
@@ -154,7 +177,7 @@ function syncVisibleViewport(){
   const height=Math.round(vv&&Math.abs(vv.scale-1)<.05?Math.min(inner,vv.height):inner);
   if(!height||height<100)return;
   if(Math.abs(w-viewportWidth)>60){viewportPeak=height;viewportWidth=w}else viewportPeak=Math.max(viewportPeak,height);
-  document.documentElement.style.setProperty("--ps-visible-height",height+"px");
+  const cssHeight=height+"px";if(document.documentElement.style.getPropertyValue("--ps-visible-height")!==cssHeight)document.documentElement.style.setProperty("--ps-visible-height",cssHeight);
   $("editDoc").classList.toggle("keyboard-compact",height<550||viewportPeak-height>120);
 }
 function scheduleVisibleViewport(){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(syncVisibleViewport)}
@@ -272,7 +295,7 @@ function configureEditorExample(exampleId){
 }
 async function openEditableDocx(file,demoValues=null,exampleId=null){
   if(!window.docx)throw Error("Не удалось открыть документ Word.");
-  const host=$("docEditor");host.innerHTML="";
+  const host=$("docEditor");host.innerHTML="";host.style.width="";host.style.height="";host.style.visibility="hidden";
   prog(true,"Открываем документ","Подготавливаем редактируемый текст");
   try{
     await docx.renderAsync(await file.arrayBuffer(),host,host,{className:"docx",inWrapper:true,breakPages:true,useBase64URL:true});
@@ -283,13 +306,13 @@ async function openEditableDocx(file,demoValues=null,exampleId=null){
     screen("editDoc");
     configureEditorExample(exampleId);
     PersonalSignWordFields.mount(host,editorNotice,demoValues,exampleId);
-    requestAnimationFrame(()=>{fitWordEditor(true);document.fonts?.ready.then(()=>{if(wordView.node===wordPaper())fitWordEditor()})});
-  }finally{prog(false)}
+    await initializeWordView();
+  }finally{host.style.visibility="";prog(false)}
 }
 
 async function openEditableDoc(file){
   if(!window.docToText)throw Error("Не удалось открыть документ Word.");
-  const host=$("docEditor");host.innerHTML="";
+  const host=$("docEditor");host.innerHTML="";host.style.width="";host.style.height="";host.style.visibility="hidden";
   prog(true,"Открываем документ","Подготавливаем редактируемый текст");
   try{
     const ab=await file.arrayBuffer(),rich=docToText.html(ab),plain=docToText(ab);
@@ -300,8 +323,8 @@ async function openEditableDoc(file){
     screen("editDoc");
     configureEditorExample(null);
     PersonalSignWordFields.mount(host,editorNotice);
-    requestAnimationFrame(()=>{fitWordEditor(true);document.fonts?.ready.then(()=>{if(wordView.node===wordPaper())fitWordEditor()})});
-  }finally{prog(false)}
+    await initializeWordView();
+  }finally{host.style.visibility="";prog(false)}
 }
 
 async function wordEditorToPdf(){
@@ -310,6 +333,7 @@ async function wordEditorToPdf(){
   hideWordKeyboard(false);window.getSelection()?.removeAllRanges();savedTextRange=null;
   host.classList.remove("ps-smart-active");
   prog(true,"Готовим PDF","Сохраняем ваши исправления");
+  wordExporting=true;clearTimeout(wordResizeTimer);
   const paper=wordPaper();if(paper)paper.style.transform="none";host.style.overflow="visible";
   try{
     let bytes;
@@ -335,7 +359,7 @@ async function wordEditorToPdf(){
     const file=S.file,format=S.format;
     host.innerHTML="";
     await openPdf(bytes,file,format);
-  }finally{host.style.overflow="";if(host.childNodes.length){host.classList.add("ps-smart-active");if(wordView.node?.isConnected)applyWordZoom(wordView.scale)}prog(false)}
+  }finally{wordExporting=false;host.style.overflow="";if(host.childNodes.length){host.classList.add("ps-smart-active");if(wordView.node?.isConnected)applyWordZoom(wordView.scale)}prog(false)}
 }
 
 async function openPdf(bytes,file,format){
@@ -620,7 +644,7 @@ $("getPdf").onclick=()=>{if(S.final)dl(S.final,S.base+".pdf","application/pdf")}
 
 window.addEventListener("resize",()=>{
   if($("modal").classList.contains("on"))psize();
-  if($("editDoc").classList.contains("on"))fitWordEditor();
+  if($("editDoc").classList.contains("on"))scheduleWordWidthFit();
   if(S.pdf&&$("sign").classList.contains("on"))render().catch(()=>{});
 });
 

@@ -323,6 +323,11 @@ body{background:linear-gradient(180deg,#f9f8fe,#f8f7fd 65%,#f2effa)}
 .ps-field-example-action>strong{font-size:15px;font-weight:700}
 .ps-field-example-action:active{background:#e8e0f9}
 .ps-field-example-action:focus-visible{outline:2px solid #6942ae;outline-offset:2px}
+
+/* Stable viewport: no scrollbar-driven autoscale feedback or scroll anchoring. */
+#editDoc{grid-template-columns:minmax(0,1fr)}
+#editDoc>.editor-wrap{width:100%;scrollbar-gutter:stable;overflow-anchor:none}
+#docEditor,#docEditor .docx-wrapper,#docEditor .legacy{overflow-anchor:none;transition:none!important}
 </style>
 </head>
 <body>
@@ -457,7 +462,7 @@ body{background:linear-gradient(180deg,#f9f8fe,#f8f7fd 65%,#f2effa)}
 <script src="./word-fields.js?v=5"></script>
 <script src="./templates.js?v=3"></script>
 <script src="./pdf-seal.js?v=1"></script>
-<script src="./app.js?v=2.9.0-dev.8-paperfit2"></script>
+<script src="./app.js?v=2.9.0-dev.8-scalelock1"></script>
 <script src="./usage.js?v=5"></script>
 <script src="./rating.js?v=5"></script>
 </body>
